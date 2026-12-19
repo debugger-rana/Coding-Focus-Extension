@@ -1,0 +1,134 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Coding Focus</title>
+
+    <link rel="stylesheet" href="popup.css">
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Header -->
+        <header class="header">
+
+            <div class="logo">CF</div>
+
+            <div class="brand">
+                <h1>Coding Focus</h1>
+                <p>Stay focused. Solve more.</p>
+            </div>
+
+        </header>
+
+
+        <!-- Session Status -->
+        <section class="session-card">
+
+            <div class="section-heading">
+
+                <span class="section-label">
+                    FOCUS SESSION
+                </span>
+
+                <span class="status-indicator"></span>
+
+            </div>
+
+            <p id="status">
+                No active focus session
+            </p>
+
+            <div id="problem-info">
+                <p>Current problem: Not detected</p>
+            </div>
+
+        </section>
+
+
+        <!-- Countdown Timer -->
+        <section id="countdown-section" class="countdown-section">
+
+            <p class="timer-label">
+                TIME REMAINING
+            </p>
+
+            <h2 id="countdown">--:--</h2>
+
+            <div class="progress-track">
+
+                <div
+                    id="timer-progress"
+                    class="progress-fill">
+                </div>
+
+            </div>
+
+            <p class="timer-caption">
+                Stay focused. Keep solving.
+            </p>
+
+        </section>
+
+
+        <!-- Timer Selection -->
+        <section id="timer-selection" class="timer-section">
+
+            <label for="duration">
+                Choose your focus duration
+            </label>
+
+            <select id="duration">
+
+                <option value="25">25 minutes</option>
+
+                <option value="45">45 minutes</option>
+
+                <option value="60">60 minutes</option>
+
+                <option value="90">90 minutes</option>
+
+            </select>
+
+        </section>
+
+
+        <!-- Action Buttons -->
+        <div class="actions">
+
+            <button
+                id="start-btn"
+                class="start-button">
+                Start Focus
+            </button>
+
+            <button
+                id="stop-btn"
+                class="stop-button">
+                Stop Focus
+            </button>
+
+        </div>
+
+
+        <!-- Footer -->
+        <footer>
+
+            <p>One problem. One goal. Full focus.</p>
+
+        </footer>
+
+    </div>
+
+
+    <script src="popup.js"></script>
+
+</body>
+
+</html>
