@@ -1,266 +1,363 @@
-
 // ==========================================
-// 1. GET HTML ELEMENTS
+// 1. HTML ELEMENTS
 // ==========================================
 
-const startButton = document.getElementById("start-btn");
-const stopButton = document.getElementById("stop-btn");
+const feedbackBanner = document.getElementById("feedback-banner");
 
+const setupSection = document.getElementById("setup-section");
+const setupForm = document.getElementById("setup-form");
+const setupKeyInput = document.getElementById("setup-key");
+const setupKeyConfirmInput = document.getElementById("setup-key-confirm");
+const setupSubmitBtn = document.getElementById("setup-submit-btn");
+
+const mainSection = document.getElementById("main-section");
+const statusIndicator = document.getElementById("status-indicator");
 const statusText = document.getElementById("status");
-const problemInfo = document.querySelector("#problem-info p");
-
-const durationSelect = document.getElementById("duration");
+const problemText = document.getElementById("problem-text");
 
 const countdownSection = document.getElementById("countdown-section");
+const timerLabel = document.getElementById("timer-label");
 const countdownText = document.getElementById("countdown");
 const timerProgress = document.getElementById("timer-progress");
+const timerCaption = document.getElementById("timer-caption");
 
+const timerSelection = document.getElementById("timer-selection");
+const durationSelect = document.getElementById("duration");
+
+const authSection = document.getElementById("auth-section");
+const authPrompt = document.getElementById("auth-prompt");
+const authForm = document.getElementById("auth-form");
+const authKeyInput = document.getElementById("auth-key");
+const authConfirmBtn = document.getElementById("auth-confirm-btn");
+const authCancelBtn = document.getElementById("auth-cancel-btn");
+
+const startButton = document.getElementById("start-btn");
+const pauseButton = document.getElementById("pause-btn");
+const resumeButton = document.getElementById("resume-btn");
+const stopButton = document.getElementById("stop-btn");
 
 // ==========================================
-// 2. TIMER VARIABLES
+// 2. STATE
 // ==========================================
 
 let countdownInterval = null;
-
+let expiryPollTimeout = null;
+let pendingProtectedAction = null; // "PAUSE_FOCUS" | "RESUME_FOCUS" | "STOP_FOCUS"
+let currentDetectedProblem = null;
+let masterKeyConfigured = false;
 
 // ==========================================
-// 3. UPDATE POPUP UI
+// 3. HELPERS
 // ==========================================
 
-function updatePopup(session) {
-
-    if (session && session.active) {
-
-        statusText.textContent =
-            session.status === "paused"
-                ? "Focus session is paused."
-                : "Focus session is active!";
-
-        problemInfo.textContent =
-            `Current problem: ${session.problemSlug}`;
-
-        countdownSection.style.display = "block";
-
-        if (session.status === "active") {
-
-            startCountdown(session);
-
-        } else {
-
-            stopCountdown();
-
-            displayTime(session.remainingMs || 0);
-
-        }
-
-    } else {
-
-        statusText.textContent = "No active focus session";
-
-        problemInfo.textContent = "Current problem: Not detected";
-
-        countdownSection.style.display = "none";
-
-        stopCountdown();
+function showFeedback(message, type = "error") {
+    if (!message) {
+        feedbackBanner.textContent = "";
+        feedbackBanner.classList.add("hidden");
+        feedbackBanner.classList.remove("success");
+        return;
     }
+    feedbackBanner.textContent = message;
+    feedbackBanner.classList.remove("hidden");
+    feedbackBanner.classList.toggle("success", type === "success");
 }
 
-
-// ==========================================
-// 4. HANDLE COMMUNICATION ERRORS
-// ==========================================
-
-function handleError() {
-
-    if (chrome.runtime.lastError) {
-
-        statusText.textContent = "Something went wrong!";
-
-        console.error(chrome.runtime.lastError.message);
-
-        return true;
-    }
-
-    return false;
+function sendMessage(payload) {
+    return new Promise((resolve) => {
+        chrome.runtime.sendMessage(payload, (response) => {
+            if (chrome.runtime.lastError) {
+                resolve({
+                    success: false,
+                    error: chrome.runtime.lastError.message
+                });
+                return;
+            }
+            resolve(response || { success: false, error: "No response from extension." });
+        });
+    });
 }
-
-
-// ==========================================
-// 5. DISPLAY REMAINING TIME
-// ==========================================
 
 function displayTime(remainingMs) {
-
-    const totalSeconds = Math.max(
-        0,
-        Math.ceil(remainingMs / 1000)
-    );
-
+    const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
     const minutes = Math.floor(totalSeconds / 60);
-
     const seconds = totalSeconds % 60;
-
     countdownText.textContent =
         `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-
-// ==========================================
-// 6. STOP COUNTDOWN
-// ==========================================
+function updateProgress(remainingMs, durationMs) {
+    if (!Number.isFinite(durationMs) || durationMs <= 0) {
+        timerProgress.style.width = "0%";
+        return;
+    }
+    const elapsedMs = durationMs - remainingMs;
+    const progress = Math.min(100, Math.max(0, (elapsedMs / durationMs) * 100));
+    timerProgress.style.width = `${progress}%`;
+}
 
 function stopCountdown() {
-
     if (countdownInterval !== null) {
-
         clearInterval(countdownInterval);
-
         countdownInterval = null;
     }
+    if (expiryPollTimeout !== null) {
+        clearTimeout(expiryPollTimeout);
+        expiryPollTimeout = null;
+    }
 }
 
+function closeAuthPanel() {
+    pendingProtectedAction = null;
+    authKeyInput.value = "";
+    authSection.classList.add("hidden");
+}
+
+function openAuthPanel(action) {
+    showFeedback("");
+    pendingProtectedAction = action;
+    authKeyInput.value = "";
+
+    const labels = {
+        PAUSE_FOCUS: "Enter your master key to pause this session.",
+        RESUME_FOCUS: "Enter your master key to resume this session.",
+        STOP_FOCUS: "Enter your master key to stop this session."
+    };
+
+    authPrompt.textContent = labels[action] || "Enter your master key to continue.";
+    authSection.classList.remove("hidden");
+    authKeyInput.focus();
+}
 
 // ==========================================
-// 7. START COUNTDOWN
+// 4. UI RENDERING
 // ==========================================
 
-function startCountdown(session) {
-
-    // Remove any previous countdown interval
+function renderCountdown(session) {
     stopCountdown();
 
-    // Calculate and display remaining time
-    function updateCountdown() {
-
+    function tick() {
         const remainingMs = session.expiresAt - Date.now();
-
         displayTime(remainingMs);
+        updateProgress(remainingMs, session.durationMs);
 
-        // Calculate progress percentage
-        const elapsedMs = session.durationMs - remainingMs;
-
-        const progress = Math.min(
-            100,
-            Math.max(0, (elapsedMs / session.durationMs) * 100)
-        );
-
-        timerProgress.style.width = `${progress}%`;
-
-        // Stop local countdown when time reaches zero
         if (remainingMs <= 0) {
-
             stopCountdown();
-
             countdownText.textContent = "00:00";
-
             statusText.textContent = "Focus session ending...";
-
+            // Re-sync with the service worker once expiry alarm finishes
+            expiryPollTimeout = setTimeout(() => {
+                refreshState();
+            }, 600);
         }
     }
 
-    // Display immediately
-    updateCountdown();
-
-    // Update every second
-    countdownInterval = setInterval(updateCountdown, 1000);
+    tick();
+    countdownInterval = setInterval(tick, 1000);
 }
 
+function updatePopup(session) {
+    closeAuthPanel();
+
+    if (!masterKeyConfigured) {
+        setupSection.classList.remove("hidden");
+        mainSection.classList.add("hidden");
+        stopCountdown();
+        return;
+    }
+
+    setupSection.classList.add("hidden");
+    mainSection.classList.remove("hidden");
+
+    if (session && session.active) {
+        timerSelection.classList.add("hidden");
+        startButton.classList.add("hidden");
+        countdownSection.classList.remove("hidden");
+        stopButton.classList.remove("hidden");
+
+        problemText.textContent = `Current problem: ${session.problemSlug}`;
+
+        if (session.status === "paused") {
+            statusIndicator.className = "status-indicator paused";
+            statusText.textContent = "Focus session is paused";
+            countdownSection.classList.add("paused");
+            timerLabel.textContent = "PAUSED — TIME LEFT";
+            timerCaption.textContent = "Navigation restrictions are paused.";
+
+            pauseButton.classList.add("hidden");
+            resumeButton.classList.remove("hidden");
+
+            stopCountdown();
+            const remainingMs = session.remainingMs || 0;
+            displayTime(remainingMs);
+            updateProgress(remainingMs, session.durationMs);
+        } else {
+            statusIndicator.className = "status-indicator active";
+            statusText.textContent = "Focus session is active";
+            countdownSection.classList.remove("paused");
+            timerLabel.textContent = "TIME REMAINING";
+            timerCaption.textContent = "Stay focused. Keep solving.";
+
+            pauseButton.classList.remove("hidden");
+            resumeButton.classList.add("hidden");
+
+            renderCountdown(session);
+        }
+        return;
+    }
+
+    // Idle state (no active session)
+    stopCountdown();
+    statusIndicator.className = "status-indicator";
+    statusText.textContent = "No active focus session";
+
+    countdownSection.classList.add("hidden");
+    countdownSection.classList.remove("paused");
+    timerProgress.style.width = "0%";
+
+    timerSelection.classList.remove("hidden");
+    startButton.classList.remove("hidden");
+    pauseButton.classList.add("hidden");
+    resumeButton.classList.add("hidden");
+    stopButton.classList.add("hidden");
+
+    if (currentDetectedProblem && currentDetectedProblem.problemSlug) {
+        problemText.textContent = `Detected problem: ${currentDetectedProblem.problemSlug}`;
+        startButton.disabled = false;
+    } else {
+        problemText.textContent = "Open a LeetCode problem to start a session.";
+        startButton.disabled = true;
+    }
+}
+
+async function refreshState() {
+    const response = await sendMessage({ action: "GET_SESSION" });
+
+    if (!response.success) {
+        showFeedback(response.error || "Unable to retrieve session state.");
+        return;
+    }
+
+    masterKeyConfigured = Boolean(response.masterKeyConfigured);
+    currentDetectedProblem = response.currentProblem || null;
+    updatePopup(response.session);
+}
 
 // ==========================================
-// 8. START FOCUS SESSION
+// 5. EVENT HANDLERS
 // ==========================================
 
-startButton.addEventListener("click", () => {
+setupForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showFeedback("");
 
+    const passphrase = setupKeyInput.value;
+    const confirmPassphrase = setupKeyConfirmInput.value;
+
+    // Clear inputs immediately regardless of outcome
+    setupKeyInput.value = "";
+    setupKeyConfirmInput.value = "";
+
+    if (passphrase.length < 12) {
+        showFeedback("Master key must be at least 12 characters long.");
+        return;
+    }
+
+    if (passphrase !== confirmPassphrase) {
+        showFeedback("Master keys do not match. Please try again.");
+        return;
+    }
+
+    setupSubmitBtn.disabled = true;
+    const response = await sendMessage({
+        action: "SETUP_MASTER_KEY",
+        passphrase: passphrase
+    });
+    setupSubmitBtn.disabled = false;
+
+    if (!response.success) {
+        showFeedback(response.error || "Could not save master key.");
+        return;
+    }
+
+    showFeedback("Master key saved. You are ready to focus.", "success");
+    await refreshState();
+});
+
+startButton.addEventListener("click", async () => {
+    showFeedback("");
     startButton.disabled = true;
 
-    // Read selected duration
     const duration = Number(durationSelect.value);
+    const response = await sendMessage({
+        action: "START_FOCUS",
+        duration: duration
+    });
 
-    chrome.runtime.sendMessage(
-
-        {
-            action: "START_FOCUS",
-            duration: duration
-        },
-
-        (response) => {
-
-            startButton.disabled = false;
-
-            if (handleError()) return;
-
-            if (response && response.success && response.session) {
-
-                updatePopup(response.session);
-
-            } else {
-
-                statusText.textContent =
-                    "No supported coding problem detected.";
-
-                problemInfo.textContent =
-                    "Current problem: Not detected";
-            }
-        }
-    );
-});
-
-
-// ==========================================
-// 9. STOP FOCUS SESSION
-// ==========================================
-
-stopButton.addEventListener("click", () => {
-
-    stopButton.disabled = true;
-
-    chrome.runtime.sendMessage(
-
-        { action: "STOP_FOCUS" },
-
-        (response) => {
-
-            stopButton.disabled = false;
-
-            if (handleError()) return;
-
-            if (response && response.success) {
-
-                updatePopup(null);
-
-            } else {
-
-                statusText.textContent =
-                    "Unable to stop focus session.";
-            }
-        }
-    );
-});
-
-
-// ==========================================
-// 10. RESTORE EXISTING SESSION
-// ==========================================
-
-chrome.runtime.sendMessage(
-
-    { action: "GET_SESSION" },
-
-    (response) => {
-
-        if (handleError()) return;
-
-        if (response && response.success) {
-
-            updatePopup(response.session);
-
-        } else {
-
-            statusText.textContent =
-                "Unable to retrieve session.";
-
-            console.error("Could not retrieve saved session.");
-        }
+    if (!response.success) {
+        startButton.disabled = !(currentDetectedProblem && currentDetectedProblem.problemSlug);
+        showFeedback(response.error || "Could not start focus session.");
+        return;
     }
-);
+
+    updatePopup(response.session);
+});
+
+pauseButton.addEventListener("click", () => openAuthPanel("PAUSE_FOCUS"));
+resumeButton.addEventListener("click", () => openAuthPanel("RESUME_FOCUS"));
+stopButton.addEventListener("click", () => openAuthPanel("STOP_FOCUS"));
+
+authCancelBtn.addEventListener("click", () => {
+    showFeedback("");
+    closeAuthPanel();
+});
+
+authForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!pendingProtectedAction) {
+        return;
+    }
+
+    showFeedback("");
+    const action = pendingProtectedAction;
+    const passphrase = authKeyInput.value;
+
+    // Always clear the entered key immediately before awaiting response
+    authKeyInput.value = "";
+
+    authConfirmBtn.disabled = true;
+    const response = await sendMessage({
+        action: action,
+        passphrase: passphrase
+    });
+    authConfirmBtn.disabled = false;
+
+    if (!response.success) {
+        showFeedback(response.error || "Incorrect master key.");
+        authKeyInput.focus();
+        return;
+    }
+
+    if (action === "STOP_FOCUS") {
+        updatePopup(null);
+        await refreshState();
+        showFeedback("Focus session stopped.", "success");
+        return;
+    }
+
+    updatePopup(response.session);
+});
+
+// Keep popup in sync if session changes or expires while popup is open
+if (chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName === "local" && changes.session) {
+            refreshState();
+        }
+    });
+}
+
+// ==========================================
+// 6. INITIAL LOAD
+// ==========================================
+
+refreshState();

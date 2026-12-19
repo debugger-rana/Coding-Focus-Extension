@@ -1,13 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Coding Focus</title>
-
     <link rel="stylesheet" href="popup.css">
 </head>
 
@@ -17,115 +14,139 @@
 
         <!-- Header -->
         <header class="header">
-
             <div class="logo">CF</div>
-
             <div class="brand">
                 <h1>Coding Focus</h1>
                 <p>Stay focused. Solve more.</p>
             </div>
-
         </header>
 
+        <!-- Error / Info Banner -->
+        <div id="feedback-banner" class="feedback-banner hidden" role="alert"></div>
 
-        <!-- Session Status -->
-        <section class="session-card">
-
+        <!-- First-Time Master Key Setup -->
+        <section id="setup-section" class="card hidden">
             <div class="section-heading">
-
-                <span class="section-label">
-                    FOCUS SESSION
-                </span>
-
-                <span class="status-indicator"></span>
-
+                <span class="section-label">FIRST-TIME SETUP</span>
             </div>
-
-            <p id="status">
-                No active focus session
+            <h2 class="card-title">Create Master Key</h2>
+            <p class="card-description">
+                Required to pause, resume, or stop a focus session. Use at least 12 characters.
+                Only a salted PBKDF2-SHA256 hash is stored locally — there is no recovery server.
             </p>
 
-            <div id="problem-info">
-                <p>Current problem: Not detected</p>
-            </div>
+            <form id="setup-form" autocomplete="off">
+                <label class="field-label" for="setup-key">Master key</label>
+                <input
+                    id="setup-key"
+                    type="password"
+                    class="text-input"
+                    placeholder="At least 12 characters"
+                    minlength="12"
+                    autocomplete="new-password"
+                    required
+                >
 
+                <label class="field-label" for="setup-key-confirm">Confirm master key</label>
+                <input
+                    id="setup-key-confirm"
+                    type="password"
+                    class="text-input"
+                    placeholder="Re-enter master key"
+                    minlength="12"
+                    autocomplete="new-password"
+                    required
+                >
+
+                <button id="setup-submit-btn" type="submit" class="start-button">
+                    Save Master Key
+                </button>
+            </form>
         </section>
 
+        <!-- Main Session View -->
+        <div id="main-section" class="hidden">
 
-        <!-- Countdown Timer -->
-        <section id="countdown-section" class="countdown-section">
-
-            <p class="timer-label">
-                TIME REMAINING
-            </p>
-
-            <h2 id="countdown">--:--</h2>
-
-            <div class="progress-track">
-
-                <div
-                    id="timer-progress"
-                    class="progress-fill">
+            <!-- Session Status -->
+            <section class="session-card">
+                <div class="section-heading">
+                    <span class="section-label">FOCUS SESSION</span>
+                    <span id="status-indicator" class="status-indicator"></span>
                 </div>
 
+                <p id="status">No active focus session</p>
+
+                <div id="problem-info">
+                    <p id="problem-text">Current problem: Not detected</p>
+                </div>
+            </section>
+
+            <!-- Countdown Timer -->
+            <section id="countdown-section" class="countdown-section hidden">
+                <p id="timer-label" class="timer-label">TIME REMAINING</p>
+                <h2 id="countdown">--:--</h2>
+                <div class="progress-track">
+                    <div id="timer-progress" class="progress-fill"></div>
+                </div>
+                <p id="timer-caption" class="timer-caption">Stay focused. Keep solving.</p>
+            </section>
+
+            <!-- Timer Selection (Idle state only) -->
+            <section id="timer-selection" class="timer-section">
+                <label for="duration">Choose your focus duration</label>
+                <select id="duration">
+                    <option value="25">25 minutes</option>
+                    <option value="45">45 minutes</option>
+                    <option value="60">60 minutes</option>
+                    <option value="90">90 minutes</option>
+                </select>
+            </section>
+
+            <!-- Master Key Verification Panel (for Pause / Resume / Stop) -->
+            <section id="auth-section" class="card hidden">
+                <div class="section-heading">
+                    <span class="section-label">VERIFICATION REQUIRED</span>
+                </div>
+                <p id="auth-prompt" class="card-description">
+                    Enter your master key to continue.
+                </p>
+
+                <form id="auth-form" autocomplete="off">
+                    <input
+                        id="auth-key"
+                        type="password"
+                        class="text-input"
+                        placeholder="Enter master key"
+                        autocomplete="off"
+                        required
+                    >
+                    <div class="auth-actions">
+                        <button id="auth-confirm-btn" type="submit" class="start-button">
+                            Confirm
+                        </button>
+                        <button id="auth-cancel-btn" type="button" class="secondary-button">
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Action Buttons -->
+            <div class="actions">
+                <button id="start-btn" class="start-button">Start Focus</button>
+                <button id="pause-btn" class="pause-button hidden">Pause Focus</button>
+                <button id="resume-btn" class="start-button hidden">Resume Focus</button>
+                <button id="stop-btn" class="stop-button hidden">Stop Focus</button>
             </div>
-
-            <p class="timer-caption">
-                Stay focused. Keep solving.
-            </p>
-
-        </section>
-
-
-        <!-- Timer Selection -->
-        <section id="timer-selection" class="timer-section">
-
-            <label for="duration">
-                Choose your focus duration
-            </label>
-
-            <select id="duration">
-
-                <option value="25">25 minutes</option>
-
-                <option value="45">45 minutes</option>
-
-                <option value="60">60 minutes</option>
-
-                <option value="90">90 minutes</option>
-
-            </select>
-
-        </section>
-
-
-        <!-- Action Buttons -->
-        <div class="actions">
-
-            <button
-                id="start-btn"
-                class="start-button">
-                Start Focus
-            </button>
-
-            <button
-                id="stop-btn"
-                class="stop-button">
-                Stop Focus
-            </button>
 
         </div>
 
-
         <!-- Footer -->
         <footer>
-
             <p>One problem. One goal. Full focus.</p>
-
         </footer>
 
     </div>
-
 
     <script src="popup.js"></script>
 

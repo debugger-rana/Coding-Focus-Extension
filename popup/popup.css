@@ -1,4 +1,3 @@
-
 /* ========================================
    GLOBAL STYLES
 ======================================== */
@@ -17,7 +16,11 @@ body {
 }
 
 .container {
-    padding: 22px;
+    padding: 20px;
+}
+
+.hidden {
+    display: none !important;
 }
 
 
@@ -29,26 +32,25 @@ body {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-bottom: 24px;
+    margin-bottom: 18px;
 }
 
 .logo {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
     border-radius: 12px;
     background: #2563eb;
-
     display: flex;
     align-items: center;
     justify-content: center;
-
     font-size: 15px;
     font-weight: 700;
-    color: white;
+    color: #ffffff;
+    flex-shrink: 0;
 }
 
 .brand h1 {
-    font-size: 19px;
+    font-size: 18px;
     font-weight: 700;
     color: #f8fafc;
 }
@@ -56,7 +58,86 @@ body {
 .brand p {
     font-size: 11px;
     color: #94a3b8;
-    margin-top: 3px;
+    margin-top: 2px;
+}
+
+
+/* ========================================
+   FEEDBACK BANNER
+======================================== */
+
+.feedback-banner {
+    background-color: #450a0a;
+    border: 1px solid #991b1b;
+    color: #fecaca;
+    font-size: 12px;
+    line-height: 1.4;
+    border-radius: 8px;
+    padding: 9px 11px;
+    margin-bottom: 14px;
+}
+
+.feedback-banner.success {
+    background-color: #052e16;
+    border-color: #166534;
+    color: #bbf7d0;
+}
+
+
+/* ========================================
+   CARDS & FORMS
+======================================== */
+
+.card,
+.session-card {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 14px;
+}
+
+.card-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f8fafc;
+    margin-bottom: 6px;
+}
+
+.card-description {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #cbd5e1;
+    margin-bottom: 12px;
+}
+
+.field-label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #cbd5e1;
+    margin-bottom: 5px;
+}
+
+.text-input {
+    width: 100%;
+    padding: 10px 11px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background-color: #0f172a;
+    color: #f8fafc;
+    font-size: 13px;
+    outline: none;
+}
+
+.text-input:focus {
+    border-color: #3b82f6;
+}
+
+.auth-actions {
+    display: flex;
+    gap: 8px;
 }
 
 
@@ -64,19 +145,11 @@ body {
    SESSION CARD
 ======================================== */
 
-.session-card {
-    background-color: #1e293b;
-    border: 1px solid #334155;
-    border-radius: 12px;
-    padding: 15px;
-    margin-bottom: 16px;
-}
-
 .section-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .section-label {
@@ -93,23 +166,33 @@ body {
     background-color: #64748b;
 }
 
+.status-indicator.active {
+    background-color: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+}
+
+.status-indicator.paused {
+    background-color: #f59e0b;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+}
+
 #status {
     font-size: 14px;
     font-weight: 600;
     color: #f1f5f9;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 #problem-info {
     background-color: #0f172a;
-    padding: 11px;
+    padding: 10px;
     border-radius: 8px;
     border: 1px solid #334155;
 }
 
 #problem-info p {
     font-size: 12px;
-    line-height: 1.5;
+    line-height: 1.45;
     color: #cbd5e1;
     overflow-wrap: anywhere;
 }
@@ -120,19 +203,16 @@ body {
 ======================================== */
 
 .countdown-section {
-    background: linear-gradient(
-        145deg,
-        #1e3a8a,
-        #1e293b
-    );
-
+    background: linear-gradient(145deg, #1e3a8a, #1e293b);
     border: 1px solid #334155;
     border-radius: 12px;
-
-    padding: 18px 15px;
-    margin-bottom: 22px;
-
+    padding: 16px 14px;
+    margin-bottom: 16px;
     text-align: center;
+}
+
+.countdown-section.paused {
+    background: linear-gradient(145deg, #78350f, #1e293b);
 }
 
 .timer-label {
@@ -142,41 +222,43 @@ body {
     color: #bfdbfe;
 }
 
+.countdown-section.paused .timer-label,
+.countdown-section.paused .timer-caption {
+    color: #fde68a;
+}
+
 #countdown {
-    font-size: 42px;
+    font-size: 40px;
     font-weight: 700;
     letter-spacing: 2px;
-
     color: #ffffff;
-
-    margin: 12px 0;
-
+    margin: 10px 0;
     font-variant-numeric: tabular-nums;
 }
 
 .progress-track {
     height: 6px;
     background-color: #334155;
-
     border-radius: 10px;
     overflow: hidden;
 }
 
 .progress-fill {
-    width: 100%;
+    width: 0%;
     height: 100%;
-
     background-color: #60a5fa;
-
     border-radius: 10px;
+    transition: width 0.5s linear;
+}
 
-    transition: width 1s linear;
+.countdown-section.paused .progress-fill {
+    background-color: #fbbf24;
 }
 
 .timer-caption {
-    font-size: 10px;
+    font-size: 10.5px;
     color: #bfdbfe;
-    margin-top: 12px;
+    margin-top: 10px;
 }
 
 
@@ -185,33 +267,26 @@ body {
 ======================================== */
 
 .timer-section {
-    margin-bottom: 22px;
+    margin-bottom: 16px;
 }
 
 .timer-section label {
     display: block;
-
     font-size: 12px;
     font-weight: 600;
-
     color: #cbd5e1;
-
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 #duration {
     width: 100%;
-    padding: 12px;
-
+    padding: 11px;
     border-radius: 8px;
     border: 1px solid #334155;
-
     background-color: #1e293b;
     color: #f8fafc;
-
     font-size: 13px;
     outline: none;
-
     cursor: pointer;
 }
 
@@ -227,42 +302,56 @@ body {
 .actions {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
 }
 
 button {
     width: 100%;
-    padding: 12px;
-
+    padding: 11px;
     border: none;
     border-radius: 8px;
-
     font-size: 13px;
     font-weight: 600;
-
     cursor: pointer;
-
-    transition: background-color 0.2s ease;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
 }
 
 .start-button {
     background-color: #2563eb;
-    color: white;
+    color: #ffffff;
 }
 
-.start-button:hover {
+.start-button:hover:not(:disabled) {
     background-color: #1d4ed8;
+}
+
+.pause-button {
+    background-color: #1e293b;
+    color: #fde68a;
+    border: 1px solid #92400e;
+}
+
+.pause-button:hover:not(:disabled) {
+    background-color: #451a03;
 }
 
 .stop-button {
     background-color: #1e293b;
     color: #fca5a5;
-
     border: 1px solid #7f1d1d;
 }
 
-.stop-button:hover {
+.stop-button:hover:not(:disabled) {
     background-color: #451a1a;
+}
+
+.secondary-button {
+    background-color: #334155;
+    color: #f8fafc;
+}
+
+.secondary-button:hover:not(:disabled) {
+    background-color: #475569;
 }
 
 button:disabled {
@@ -277,7 +366,7 @@ button:disabled {
 
 footer {
     text-align: center;
-    margin-top: 20px;
+    margin-top: 16px;
 }
 
 footer p {

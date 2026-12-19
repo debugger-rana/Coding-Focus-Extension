@@ -1,0 +1,193 @@
+# Coding Focus
+
+**Stay on one coding problem until the timer hits zero.**
+
+Coding Focus is a lightweight Chrome extension built for people solving [LeetCode](https://leetcode.com) problems. Think of it like a **digital study timer that gently closes the doors to distracting websites** while you work—with a small countdown clock that floats right on your screen and a personal passcode (Master Key) so you can't quit early by impulse.
+
+> **100% private & local:** No account, no internet server, no ads, and no tracking. Everything stays inside your own browser.
+
+---
+
+## Visual Preview
+
+*Note: These are UI preview mockups illustrating the extension's design and states. You can replace them with live Chrome screenshots in `assets/screenshots/` anytime.*
+
+### 1. Popup — Before You Start & While Focusing
+![Coding Focus popup showing Idle state on the left and Active 24:38 session on the right](assets/screenshots/popup-states.jpg)
+
+### 2. Minimal Floating Timer on a LeetCode Problem
+Drag it anywhere on your screen. It stays small, never covers your code, and remembers where you put it.
+![Compact floating Coding Focus countdown timer showing 24:38 on a dark LeetCode problem page](assets/screenshots/floating-timer.jpg)
+
+### 3. Master Key Setup & Protected Pause / Resume / Stop
+Create a passcode once; pausing, resuming, or stopping early always asks for it.
+![Master Key first-time setup card on the left and Paused 18:42 verification card on the right](assets/screenshots/master-key-flow.jpg)
+
+---
+
+## What It Does (In Plain English)
+
+- **Spots your problem automatically:** Open any LeetCode problem, click the **CF** icon in Chrome, and it detects which problem you're working on.
+- **Pick a focus block:** Choose **25, 45, 60, or 90 minutes**.
+- **Keeps you on that problem:** Blocks normal navigation to other websites and other LeetCode problems while letting you view that problem's own tabs (like **Description** and **Submissions**).
+- **Switches to fullscreen:** Helps clear away tab clutter so your eyes stay on the problem.
+- **Tiny movable countdown:** A small clock (`24:38`) sits on the page. Drag it to any corner—it stays visible even if you resize your window.
+- **Stops impulse quitting:** Want to pause, resume, or stop early? You have to enter your **Master Key** first.
+- **Ends itself automatically:** When time runs out, the locks turn off, the timer disappears, and your browser window returns to normal—no passcode needed.
+
+---
+
+## How to Install (Takes 1 Minute)
+
+1. Download or clone this repository:
+   ```bash
+   git clone https://github.com/debugger-rana/Coding-Focus-Extension.git
+   ```
+2. Open Chrome and go to `chrome://extensions`.
+3. Turn on **Developer mode** (top-right switch).
+4. Click **Load unpacked** and select the `coding-focus-extension` folder.
+5. *(Optional)* Click the puzzle-piece icon in Chrome's toolbar and **pin Coding Focus** so it's always one click away.
+
+*(After changing code later, click the **Refresh** icon on the Coding Focus card in `chrome://extensions` and refresh your open LeetCode tab.)*
+
+---
+
+## How to Use It in 4 Steps
+
+1. Open a LeetCode problem (example: `https://leetcode.com/problems/two-sum/`).
+2. Click the **Coding Focus** icon and create your **Master Key** (first time only, at least 12 characters—write it down, because there is no "Forgot Password" server!).
+3. Pick a duration (`25`, `45`, `60`, or `90` minutes) and click **Start Focus**.
+4. Work until the clock hits `00:00`—or enter your Master Key anytime in the popup to **Pause**, **Resume**, or **Stop**.
+
+---
+
+## Privacy & Permissions (In Plain English)
+
+Coding Focus **never** reads your browsing history, cookies, passwords, or login forms, and it **never** sends data to any external server.
+
+Here is why Chrome asks for each permission:
+
+| Permission | Plain-English Reason |
+|---|---|
+| `storage` | Remembers your active timer, where you dragged the little clock, and the scrambled (hashed) version of your Master Key. |
+| `tabs` | Reads the current tab's web address so it knows which LeetCode problem you're solving. |
+| `declarativeNetRequest` | Tells Chrome to block other websites during an active focus session. |
+| `alarms` | Sets a reliable wake-up alarm so the session ends on time even when Chrome puts background code to sleep. |
+| `scripting` | Places the floating timer on an already-open LeetCode tab right away without forcing a page reload. |
+| `leetcode.com` / `www.leetcode.com` | Only accesses LeetCode pages—no other websites. |
+
+---
+
+## Honest Limitations (What It Can & Cannot Do)
+
+- **Clicking inside LeetCode (SPA navigation):** LeetCode sometimes switches pages internally without doing a full reload. Chrome's standard navigation blocker can't stop every internal click, so Coding Focus hides the floating timer when the problem URL changes rather than spying on everything you click.
+- **Fullscreen can be exited:** You can press `Esc` or `F11`—extensions can't take over your computer.
+- **OS shortcuts aren't blocked:** Chrome extensions can't stop `Alt+Tab` or switching to another app.
+- **A focus barrier, not bank-level security:** Because everything runs locally on your own PC, someone with access to your browser settings can still disable or uninstall the extension.
+- **No password recovery server:** If you forget your Master Key, wait for the timer to expire automatically or reinstall the extension.
+- **LeetCode only (for V1):** Other platforms aren't supported yet.
+- **No Chrome Web Store icons yet:** Before publishing to the Store, add `16px`, `48px`, and `128px` PNG icons in `assets/icons/` and link them in `manifest.json`.
+
+---
+
+## Folder Structure
+
+```text
+coding-focus-extension/
+├── manifest.json                 # Extension blueprint & minimal permissions
+├── assets/
+│   └── screenshots/              # README visual previews
+├── background/
+│   └── service-worker.js         # "The brain" — checks messages, alarms & recovery
+├── content/
+│   └── floating-timer.js         # Tiny draggable timer shown on LeetCode
+├── popup/
+│   ├── popup.html                # Popup layout
+│   ├── popup.css                 # Dark-mode styling
+│   └── popup.js                  # Popup buttons, forms & live countdown
+├── scripts/
+│   ├── storage.js                # Safe local storage helpers (trusted pages only)
+│   ├── security.js               # URL rules, website blocker & Master Key hashing
+│   └── focus.js                  # Start / Pause / Resume / Stop / Recovery logic
+├── lock/                         # Empty placeholder files kept from initial commit
+└── README.md
+```
+
+---
+
+# Interview Prep Guide (Quick Review Before Any Interview)
+
+Read this section for 5 minutes before an interview—it gives you clear, confident answers backed by the real code in this repo.
+
+### Your 30-Second Elevator Pitch
+> "I built **Coding Focus**, a Manifest V3 Chrome extension using vanilla JavaScript, HTML, CSS, and Chrome APIs to help developers stay focused on a single LeetCode problem. It locks main-frame navigation to the active problem using dynamic `declarativeNetRequest` rules, shows a minimal draggable floating timer inside a closed Shadow DOM, and protects Pause, Resume, and Stop using a locally hashed PBKDF2-SHA256 Master Key verified inside the service worker. Everything runs locally with zero tracking, handles Manifest V3 service-worker sleep/restart recovery, and stays honest about browser limitations like SPA navigation."
+
+### Architecture at a Glance
+
+```mermaid
+flowchart LR
+    P["Popup UI (Trusted)"] -->|"Messages + Master Key"| SW["Service Worker (Controller)"]
+    FT["Floating Timer (Closed Shadow DOM)"] -->|"GET_PUBLIC_SESSION & position"| SW
+    SW -->|"SESSION_UPDATED (sanitized)"| FT
+    SW --> S["chrome.storage.local (TRUSTED_CONTEXTS)"]
+    SW --> DNR["declarativeNetRequest (Dynamic Rules)"]
+    SW --> AL["chrome.alarms (Expiry Timer)"]
+    SW --> W["chrome.windows (Fullscreen State)"]
+```
+
+**Core principle:** One authoritative controller (`service-worker.js` + `focus.js`). Neither the popup nor the floating timer runs its own independent countdown or touches business logic directly.
+
+---
+
+### 8 Major Engineering Points (And How to Explain Them)
+
+| Topic | What We Built | Why (Interview Talking Point) |
+|---|---|---|
+| **1. MV3 Service Worker Recovery** | `recoverSessionState()` runs on wake-up, `onInstalled`, and `onStartup` (`focus.js`). | MV3 service workers are **ephemeral**—Chrome shuts them down after inactivity. Recovery is **idempotent**: running it twice never duplicates rules or alarms. |
+| **2. Single Source of Truth** | Active sessions store `expiresAt` (timestamp); paused sessions store `remainingMs`. | Decrementing a counter with `setInterval` drifts when tabs sleep or workers stop. Subtracting `expiresAt - Date.now()` is always accurate. |
+| **3. Exact Navigation Lock** | `declarativeNetRequest` **dynamic rules** (`main_frame` only) with priority `2` allow + priority `1` block using an RE2 `regexFilter`. | Dynamic rules survive browser/SW restarts (unlike session rules). `main_frame` keeps scripts, CSS, and LeetCode API calls working. Exact RE2 regex prevents `two-sum` from matching `two-sum-ii` or `evil.leetcode.com`. |
+| **4. Master Key Cryptography** | Web Crypto API **PBKDF2-SHA256**, 16-byte random salt, **600,000 iterations** (~152 ms benchmarked locally), and `constantTimeEqual()` XOR byte compare. | Passwords should be **hashed, not encrypted**—never store plaintext. Salt stops rainbow tables/identical hashes. High iterations slow brute force. Constant-time comparison avoids timing leaks. |
+| **5. Defense in Depth** | `setAccessLevel("TRUSTED_CONTEXTS")`, `isTrustedExtensionSender` (`!sender.tab`), inline verification per action, and sanitized `toPublicSession()`. | Content scripts on web pages can't read storage, can't spoof `STOP_FOCUS`, and never receive `tabId`, `windowId`, `salt`, or `verifier`. There is no "unlocked session" token—every action verifies fresh. |
+| **6. Floating Timer Isolation** | Closed **Shadow DOM**, **Pointer Events** (`setPointerCapture`), viewport boundary clamping, `resize` listener, and duplicate-injection guard. | Shadow DOM keeps LeetCode's CSS from breaking our timer (and vice versa). Pointer Events handle both mouse and touch smoothly. Clamping guarantees the timer can never be dragged off-screen. |
+| **7. `chrome.alarms` vs `setInterval`** | Automatic expiry uses `chrome.alarms`; early triggers reschedule to `session.expiresAt`. | `setInterval` dies when an MV3 service worker sleeps. `chrome.alarms` reliably wakes the worker back up at expiry. |
+| **8. Failure Handling & Atomicity** | `runSerialized()` queues transitions; `startFocusSession()` rolls back alarm, DNR rules, window state, and session on partial failure; `stopFocusSession()` handles closed windows safely. | Prevents race conditions (double-clicking Start) and avoids leaving the user stuck with active blocking rules if fullscreen fails or a window closes. |
+
+---
+
+### Likely Interview Questions & Crisp Answers
+
+1. **Q: Why did you choose Manifest V3 instead of V2, and what challenge did it introduce?**
+   > MV3 is the current Chrome standard with better privacy and performance via `declarativeNetRequest` and ephemeral service workers. The main challenge is that the service worker can stop at any time, so I couldn't store state in memory or rely on `setInterval`. I solved that by storing the session in `chrome.storage.local`, using `chrome.alarms` for expiry, using dynamic DNR rules, and writing idempotent startup recovery.
+
+2. **Q: Why `declarativeNetRequest` instead of `webRequest` blocking?**
+   > MV3 restricts blocking `webRequest` for standard extensions. `declarativeNetRequest` lets Chrome enforce rules natively in the browser without inspecting every request payload—better for both performance and user privacy.
+
+3. **Q: Why did you compare password hashes with a loop (`diff |= a[i] ^ b[i]`) instead of `===`?**
+   > Standard string/array equality exits early on the first mismatching byte, which theoretically leaks timing information. A constant-time XOR comparison always checks all 32 bytes.
+
+4. **Q: What's the biggest limitation of your project, and how would you talk about it?**
+   > LeetCode is a single-page application (SPA), so History API navigation can switch problems without generating a `main_frame` HTTP request that DNR can intercept. Rather than adding invasive browsing surveillance, I documented the limitation accurately and hid the floating timer whenever the URL slug stops matching. Similarly, because this is a local extension, it's a productivity friction barrier—not OS-level kiosk security.
+
+5. **Q: How did you test it?**
+   > I ran `node --check` syntax checks on every JS file, validated `manifest.json`, benchmarked PBKDF2-SHA256 at 600k iterations (`152 ms`), and ran a 13-test Node.js suite using mocked `chrome.*` APIs and real `crypto.subtle`—covering URL/regex edge cases, master key secrecy, sender restrictions, pause/resume, failure rollbacks, early/expired alarms, and recovery scenarios—plus a manual Chrome checklist for live UI/browser behavior.
+
+6. **Q: What would you build next for V2?**
+   > Chrome Web Store icons (`16/48/128px`), an authenticated "Change Master Key" flow (when idle), optional support for more platforms with opt-in host permissions, completion notifications, and cleaning up the unused `lock/` placeholder files.
+
+---
+
+## Testing Checklist (Manual Chrome QA)
+
+- [ ] First-time setup rejects `< 12` characters and mismatched confirmations.
+- [ ] Starting a session activates fullscreen, dynamic blocking, and the floating timer without reloading.
+- [ ] `/problems/<slug>/submissions/` loads normally; other problems and external sites are blocked.
+- [ ] Floating timer drags smoothly, stays inside the viewport on resize, persists across allowed subpages, and never duplicates.
+- [ ] Wrong Master Key fails safely on Pause, Resume, and Stop.
+- [ ] Pause freezes time and turns off blocking; Resume continues from saved remaining time and re-enables blocking.
+- [ ] Closing the tab/window mid-session or reloading the extension recovers cleanly with no stuck rules.
+
+---
+
+## License
+
+No license has been selected yet. Add a `LICENSE` file before distributing packages or accepting external contributions.

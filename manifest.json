@@ -1,34 +1,36 @@
-
 {
   "manifest_version": 3,
-
   "name": "Coding Focus",
   "version": "1.0.0",
-
-  "description": "A focused coding environment that locks the current coding problem.",
-
+  "description": "A focused coding environment that locks the active LeetCode problem with a floating timer and master-key controls.",
   "permissions": [
     "storage",
     "tabs",
-    "webNavigation",
     "declarativeNetRequest",
-    "alarms"
+    "alarms",
+    "scripting"
   ],
-
   "host_permissions": [
     "https://leetcode.com/*",
-    "https://www.geeksforgeeks.org/*",
-    "https://geeksforgeeks.org/*",
-    "https://www.hackerrank.com/*",
-    "https://hackerrank.com/*"
+    "https://www.leetcode.com/*"
   ],
-
   "background": {
     "service_worker": "background/service-worker.js"
   },
-  
   "action": {
     "default_title": "Coding Focus",
     "default_popup": "popup/popup.html"
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://leetcode.com/problems/*",
+        "https://www.leetcode.com/problems/*"
+      ],
+      "js": [
+        "content/floating-timer.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }
