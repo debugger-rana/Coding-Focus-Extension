@@ -14,11 +14,14 @@
     let savedPosition = null;
     let tickInterval = null;
     let expiryCheckInFlight = false;
+    let lastReportedDisallowedUrl = null;
+    let noticeTimeout = null;
 
     let hostEl = null;
     let widgetEl = null;
     let timeEl = null;
     let statusDotEl = null;
+    let noticeEl = null;
 
     let dragState = null;
 
@@ -208,6 +211,22 @@
             .cf-time.paused {
                 color: #fcd34d;
             }
+            .cf-notice {
+                margin-top: 5px;
+                padding: 3px 6px;
+                border-radius: 6px;
+                background: rgba(127, 29, 29, 0.92);
+                border: 1px solid #ef4444;
+                color: #fecaca;
+                font-size: 9px;
+                font-weight: 600;
+                line-height: 1.25;
+                text-align: center;
+                display: none;
+            }
+            .cf-notice.visible {
+                display: block;
+            }
         `;
 
         widgetEl = document.createElement("div");
@@ -245,8 +264,13 @@
         timeEl.className = "cf-time";
         timeEl.textContent = "--:--";
 
+        noticeEl = document.createElement("div");
+        noticeEl.className = "cf-notice";
+        noticeEl.setAttribute("role", "status");
+
         widgetEl.appendChild(header);
         widgetEl.appendChild(timeEl);
+        widgetEl.appendChild(noticeEl);
 
         shadow.appendChild(style);
         shadow.appendChild(widgetEl);
@@ -258,6 +282,10 @@
 
     function removeWidget() {
         stopTickInterval();
+        if (noticeTimeout !== null) {
+            clearTimeout(noticeTimeout);
+            noticeTimeout = null;
+        }
         dragState = null;
         if (hostEl) {
             hostEl.remove();
@@ -266,6 +294,51 @@
         widgetEl = null;
         timeEl = null;
         statusDotEl = null;
+        noticeEl = null;
+    }
+
+    function showLockNotice(text) {
+        if (!currentSession || currentSession.status !== "active") {
+            return;
+        }
+        ensureWidgetMounted();
+        hostEl.style.display = "";
+        if (!noticeEl) {
+            return;
+        }
+        noticeEl.textContent = text;
+        noticeEl.classList.add("visible");
+        if (noticeTimeout !== null) {
+            clearTimeout(noticeTimeout);
+        }
+        noticeTimeout = setTimeout(() => {
+            if (noticeEl) {
+                noticeEl.classList.remove("visible");
+            }
+            noticeTimeout = null;
+        }, 2500);
+    }
+
+    function checkRouteAndReport() {
+        if (!currentSession || currentSession.status !== "active") {
+            lastReportedDisallowedUrl = null;
+            return;
+        }
+
+        if (isMatchingProblemPage(currentSession)) {
+            lastReportedDisallowedUrl = null;
+            return;
+        }
+
+        const currentHref = window.location.href;
+        if (lastReportedDisallowedUrl === currentHref) {
+            return;
+        }
+        lastReportedDisallowedUrl = currentHref;
+
+        sendRuntimeMessage({
+            action: "REPORT_DISALLOWED_ROUTE"
+        });
     }
 
     // ------------------------------------------
@@ -375,7 +448,8 @@
 
     function renderTick() {
         if (!currentSession || !isMatchingProblemPage(currentSession)) {
-            if (hostEl) {
+            checkRouteAndReport();
+            if (hostEl && noticeTimeout === null) {
                 hostEl.style.display = "none";
             }
             if (!currentSession) {
@@ -384,6 +458,7 @@
             return;
         }
 
+        lastReportedDisallowedUrl = null;
         ensureWidgetMounted();
         hostEl.style.display = "";
 
@@ -426,9 +501,29 @@
     // ------------------------------------------
 
     chrome.runtime.onMessage.addListener((message) => {
-        if (message && message.action === "SESSION_UPDATED") {
-            applySessionState(message.session);
+        if (!message) {
+            return;
         }
+        if (message.action === "SESSION_UPDATED") {
+            applySessionState(message.session);
+            return;
+        }
+        if (message.action === "NAVIGATION_BLOCKED") {
+            const label = message.cooldown
+                ? `Stay on ${message.problemSlug}`
+                : `Locked to ${message.problemSlug}`;
+            showLockNotice(label);
+        }
+    });
+
+    window.addEventListener("popstate", () => {
+        checkRouteAndReport();
+        renderTick();
+    });
+
+    window.addEventListener("hashchange", () => {
+        checkRouteAndReport();
+        renderTick();
     });
 
     window.addEventListener("resize", () => {

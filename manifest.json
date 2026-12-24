@@ -6,6 +6,7 @@
   "permissions": [
     "storage",
     "tabs",
+    "webNavigation",
     "declarativeNetRequest",
     "alarms",
     "scripting"
@@ -31,6 +32,16 @@
         "content/floating-timer.js"
       ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "blocked/blocked.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }

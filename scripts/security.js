@@ -86,6 +86,30 @@ function isAllowedProblemUrl(urlString, session) {
     );
 }
 
+function getLockedProblemUrl(session) {
+    if (
+        !session ||
+        session.active !== true ||
+        session.platform !== "leetcode" ||
+        !isValidProblemSlug(session.problemSlug)
+    ) {
+        return null;
+    }
+    return `https://leetcode.com/problems/${session.problemSlug}/`;
+}
+
+function isWebUrl(urlString) {
+    if (typeof urlString !== "string") {
+        return false;
+    }
+    try {
+        const parsed = new URL(urlString);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+        return false;
+    }
+}
+
 // ------------------------------------------
 // 2. DECLARATIVE NET REQUEST (DYNAMIC RULES)
 // ------------------------------------------
@@ -96,8 +120,9 @@ function isAllowedProblemUrl(urlString, session) {
  * Uses an exact RE2 regexFilter instead of loose urlFilter/substring
  * matching so only https://leetcode.com or https://www.leetcode.com
  * with the exact problem slug (plus legitimate subpaths/query/hash)
- * is allowed. Only targets main_frame so page scripts, styles, images,
- * and API requests continue working normally.
+ * is allowed. Other HTTP/HTTPS main_frame requests redirect to the
+ * friendly extension blocked page. Subresources (scripts, styles,
+ * images, API requests) remain untouched.
  */
 function createNavigationRules(session) {
     if (
@@ -129,9 +154,14 @@ function createNavigationRules(session) {
             id: NAVIGATION_BLOCK_RULE_ID,
             priority: 1,
             action: {
-                type: "block"
+                type: "redirect",
+                redirect: {
+                    extensionPath: "/blocked/blocked.html"
+                }
             },
             condition: {
+                regexFilter: "^https?://",
+                isUrlFilterCaseSensitive: false,
                 resourceTypes: ["main_frame"]
             }
         }
@@ -337,6 +367,25 @@ function isTrustedExtensionSender(sender) {
 }
 
 /**
+ * Extension pages (including tab-opened blocked/blocked.html) belong to
+ * this extension's own chrome-extension://<id>/ origin.
+ * Only used for read-only public session display.
+ */
+function isExtensionPageSender(sender) {
+    if (!sender || sender.id !== chrome.runtime.id) {
+        return false;
+    }
+    if (typeof sender.url !== "string") {
+        return false;
+    }
+    const baseUrl =
+        chrome.runtime && typeof chrome.runtime.getURL === "function"
+            ? chrome.runtime.getURL("")
+            : `chrome-extension://${chrome.runtime.id}/`;
+    return sender.url.startsWith(baseUrl);
+}
+
+/**
  * Content-script senders must belong to this extension and originate from
  * a supported LeetCode problem URL.
  */
@@ -346,6 +395,21 @@ function isLeetCodeProblemSender(sender) {
     }
     const tabUrl = sender.url || sender.tab.url || "";
     return parseLeetCodeProblemUrl(tabUrl) !== null;
+}
+
+/**
+ * Used only for non-privileged route-change notifications where the
+ * content script may have already transitioned via History API to another
+ * route on the same tab. The service worker always re-reads the real tab URL.
+ */
+function isActiveTabSender(sender) {
+    return Boolean(
+        sender &&
+        sender.id === chrome.runtime.id &&
+        sender.tab &&
+        typeof sender.tab.id === "number" &&
+        sender.tab.id >= 0
+    );
 }
 
 function sanitizeTimerPosition(position) {

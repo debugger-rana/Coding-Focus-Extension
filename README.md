@@ -29,11 +29,12 @@ Create a passcode once; pausing, resuming, or stopping early always asks for it.
 
 - **Spots your problem automatically:** Open any LeetCode problem, click the **CF** icon in Chrome, and it detects which problem you're working on.
 - **Pick a focus block:** Choose **25, 45, 60, or 90 minutes**.
-- **Keeps you on that problem:** Blocks normal navigation to other websites and other LeetCode problems while letting you view that problem's own tabs (like **Description** and **Submissions**).
+- **Keeps you on that problem:** Blocks normal navigation to other websites (showing a friendly **"Stay Focused"** page with a button back to your problem) and automatically pulls you back if you click another LeetCode problem or use Back/Forward mid-session. Legitimate tabs on the same problem (like **Description** and **Submissions**) keep working.
 - **Switches to fullscreen:** Helps clear away tab clutter so your eyes stay on the problem.
 - **Tiny movable countdown:** A small clock (`24:38`) sits on the page. Drag it to any corner—it stays visible even if you resize your window.
 - **Stops impulse quitting:** Want to pause, resume, or stop early? You have to enter your **Master Key** first.
 - **Ends itself automatically:** When time runs out, the locks turn off, the timer disappears, and your browser window returns to normal—no passcode needed.
+- **Won't trap you if you close the tab:** If you close the last tab (or window) showing your coding problem, Coding Focus **automatically pauses**, saves your remaining time, and turns off website blocking until you come back and enter your Master Key to resume. If you still have the same problem open in another tab, it quietly switches over to that tab.
 
 ---
 
@@ -71,7 +72,8 @@ Here is why Chrome asks for each permission:
 |---|---|
 | `storage` | Remembers your active timer, where you dragged the little clock, and the scrambled (hashed) version of your Master Key. |
 | `tabs` | Reads the current tab's web address so it knows which LeetCode problem you're solving. |
-| `declarativeNetRequest` | Tells Chrome to block other websites during an active focus session. |
+| `declarativeNetRequest` | Tells Chrome to send other websites to Coding Focus's friendly **"Stay Focused"** page during an active session. |
+| `webNavigation` | Spots internal page switches inside LeetCode (like clicking another problem or pressing Back/Forward) and guides you back to your locked problem. |
 | `alarms` | Sets a reliable wake-up alarm so the session ends on time even when Chrome puts background code to sleep. |
 | `scripting` | Places the floating timer on an already-open LeetCode tab right away without forcing a page reload. |
 | `leetcode.com` / `www.leetcode.com` | Only accesses LeetCode pages—no other websites. |
@@ -80,7 +82,7 @@ Here is why Chrome asks for each permission:
 
 ## Honest Limitations (What It Can & Cannot Do)
 
-- **Clicking inside LeetCode (SPA navigation):** LeetCode sometimes switches pages internally without doing a full reload. Chrome's standard navigation blocker can't stop every internal click, so Coding Focus hides the floating timer when the problem URL changes rather than spying on everything you click.
+- **Clicking inside LeetCode (SPA navigation — improved in V2 Stage 1):** Coding Focus now watches for internal route switches (`pushState`, `replaceState`, Back/Forward, and hash changes) and returns you to your locked problem with loop protection. Because LeetCode runs in the browser's JavaScript, the new page may briefly flash before the redirect completes—this is honest Chrome behavior, and live Chrome QA is still recommended.
 - **Fullscreen can be exited:** You can press `Esc` or `F11`—extensions can't take over your computer.
 - **OS shortcuts aren't blocked:** Chrome extensions can't stop `Alt+Tab` or switching to another app.
 - **A focus barrier, not bank-level security:** Because everything runs locally on your own PC, someone with access to your browser settings can still disable or uninstall the extension.
@@ -97,6 +99,10 @@ coding-focus-extension/
 ├── manifest.json                 # Extension blueprint & minimal permissions
 ├── assets/
 │   └── screenshots/              # README visual previews
+├── blocked/
+│   ├── blocked.html              # Friendly "Stay Focused" page shown for blocked sites
+│   ├── blocked.css               # Dark-mode styling for the blocked page
+│   └── blocked.js                # Shows locked problem & countdown (read-only public state)
 ├── background/
 │   └── service-worker.js         # "The brain" — checks messages, alarms & recovery
 ├── content/
@@ -110,6 +116,8 @@ coding-focus-extension/
 │   ├── security.js               # URL rules, website blocker & Master Key hashing
 │   └── focus.js                  # Start / Pause / Resume / Stop / Recovery logic
 ├── lock/                         # Empty placeholder files kept from initial commit
+├── tests/
+│   └── extension.test.js         # Automated regression tests (run with: node --test)
 └── README.md
 ```
 
@@ -169,7 +177,7 @@ flowchart LR
    > LeetCode is a single-page application (SPA), so History API navigation can switch problems without generating a `main_frame` HTTP request that DNR can intercept. Rather than adding invasive browsing surveillance, I documented the limitation accurately and hid the floating timer whenever the URL slug stops matching. Similarly, because this is a local extension, it's a productivity friction barrier—not OS-level kiosk security.
 
 5. **Q: How did you test it?**
-   > I ran `node --check` syntax checks on every JS file, validated `manifest.json`, benchmarked PBKDF2-SHA256 at 600k iterations (`152 ms`), and ran a 13-test Node.js suite using mocked `chrome.*` APIs and real `crypto.subtle`—covering URL/regex edge cases, master key secrecy, sender restrictions, pause/resume, failure rollbacks, early/expired alarms, and recovery scenarios—plus a manual Chrome checklist for live UI/browser behavior.
+   > I ran `node --check` syntax checks on every JS file, validated `manifest.json`, benchmarked PBKDF2-SHA256 at 600k iterations (`152 ms`), and built an in-repo `node --test` suite (`tests/extension.test.js`, zero dependencies) using mocked `chrome.*` APIs and real `crypto.subtle`—covering DNR regex edge cases, SPA locking and redirect loop guards, tab/window closure rebinding and auto-pause, V1 schema migration, recovery, master-key secrecy, and static security checks—plus a manual Chrome checklist for live UI behavior.
 
 6. **Q: What would you build next for V2?**
    > Chrome Web Store icons (`16/48/128px`), an authenticated "Change Master Key" flow (when idle), optional support for more platforms with opt-in host permissions, completion notifications, and cleaning up the unused `lock/` placeholder files.

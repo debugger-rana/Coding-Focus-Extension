@@ -29,6 +29,53 @@ async function ensureTrustedStorageAccess() {
 // FOCUS SESSION STORAGE
 // ------------------------------------------
 
+const CURRENT_SESSION_SCHEMA_VERSION = 2;
+
+function createSessionId(timestamp = Date.now()) {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+    }
+    const randomPart = Math.random().toString(36).slice(2, 10);
+    return `session-${timestamp}-${randomPart}`;
+}
+
+/**
+ * Upgrade older V1 session objects in-memory without losing any saved fields.
+ * Returns { session, migrated }.
+ */
+function migrateSessionSchema(rawSession) {
+    if (!rawSession || typeof rawSession !== "object") {
+        return { session: null, migrated: false };
+    }
+
+    let migrated = false;
+    const upgraded = { ...rawSession };
+
+    if (upgraded.schemaVersion !== CURRENT_SESSION_SCHEMA_VERSION) {
+        upgraded.schemaVersion = CURRENT_SESSION_SCHEMA_VERSION;
+        migrated = true;
+    }
+
+    if (typeof upgraded.sessionId !== "string" || upgraded.sessionId.length === 0) {
+        upgraded.sessionId = createSessionId(
+            Number.isFinite(upgraded.startedAt) ? upgraded.startedAt : Date.now()
+        );
+        migrated = true;
+    }
+
+    if (upgraded.pauseReason === undefined) {
+        upgraded.pauseReason = upgraded.status === "paused" ? "manual" : null;
+        migrated = true;
+    }
+
+    if (upgraded.completed === undefined) {
+        upgraded.completed = false;
+        migrated = true;
+    }
+
+    return { session: upgraded, migrated };
+}
+
 async function saveSession(session) {
     await chrome.storage.local.set({
         [STORAGE_KEYS.SESSION]: session

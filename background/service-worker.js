@@ -37,6 +37,50 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 // ==========================================
+// 2B. WEB NAVIGATION (SPA / BACK-FORWARD)
+// ==========================================
+
+function onMainFrameNavigation(details) {
+    if (!details || details.frameId !== 0) {
+        return;
+    }
+    handleActiveNavigation({
+        tabId: details.tabId,
+        frameId: details.frameId,
+        url: details.url,
+        source: "webNavigation"
+    }).catch((error) => {
+        console.error("Navigation lock check failed:", error);
+    });
+}
+
+if (chrome.webNavigation) {
+    chrome.webNavigation.onHistoryStateUpdated.addListener(onMainFrameNavigation);
+    chrome.webNavigation.onCommitted.addListener(onMainFrameNavigation);
+    chrome.webNavigation.onReferenceFragmentUpdated.addListener(onMainFrameNavigation);
+}
+
+// ==========================================
+// 2C. TAB & WINDOW CLOSURE RECOVERY
+// ==========================================
+
+if (chrome.tabs && chrome.tabs.onRemoved) {
+    chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
+        handleTabRemoved(tabId, removeInfo).catch((error) => {
+            console.error("Tab removal recovery failed:", error);
+        });
+    });
+}
+
+if (chrome.windows && chrome.windows.onRemoved) {
+    chrome.windows.onRemoved.addListener((windowId) => {
+        handleWindowRemoved(windowId).catch((error) => {
+            console.error("Window removal recovery failed:", error);
+        });
+    });
+}
+
+// ==========================================
 // 3. HELPER: READ FRESH SESSION
 // ==========================================
 
@@ -71,7 +115,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // --------------------------------------
 
     if (action === "GET_PUBLIC_SESSION") {
-        if (!isLeetCodeProblemSender(sender) && !isTrustedExtensionSender(sender)) {
+        if (
+            !isLeetCodeProblemSender(sender) &&
+            !isTrustedExtensionSender(sender) &&
+            !isExtensionPageSender(sender)
+        ) {
             sendResponse({ success: false, error: "Unauthorized sender." });
             return false;
         }
@@ -82,6 +130,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     success: true,
                     session: toPublicSession(session)
                 });
+            })
+            .catch((error) => {
+                sendResponse({ success: false, error: error.message });
+            });
+        return true;
+    }
+
+    if (action === "REPORT_DISALLOWED_ROUTE") {
+        if (!isActiveTabSender(sender)) {
+            sendResponse({ success: false, error: "Unauthorized sender." });
+            return false;
+        }
+
+        handleActiveNavigation({
+            tabId: sender.tab.id,
+            frameId: 0,
+            source: "content_script"
+        })
+            .then((result) => {
+                sendResponse({ success: true, ...result });
             })
             .catch((error) => {
                 sendResponse({ success: false, error: error.message });

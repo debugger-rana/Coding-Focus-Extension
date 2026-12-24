@@ -1,0 +1,522 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.resolve(__dirname, "..");
+
+function createMockEnv(initialOptions = {}) {
+    const storageData = {};
+    const dynamicRules = new Map();
+    const alarms = new Map();
+    const windowsMap = new Map();
+    const tabsMap = new Map();
+    const sentTabMessages = [];
+    const tabUpdates = [];
+    const injectedScripts = [];
+    const listeners = {
+        onInstalled: [],
+        onStartup: [],
+        onAlarm: [],
+        onMessage: [],
+        onHistoryStateUpdated: [],
+        onCommitted: [],
+        onReferenceFragmentUpdated: [],
+        onTabRemoved: [],
+        onWindowRemoved: []
+    };
+
+    const hooks = {
+        failWindowUpdate: false,
+        failActivateDnr: false,
+        accessLevelSet: null,
+        lastFocusedWindowId: 1
+    };
+
+    windowsMap.set(1, { id: 1, state: "normal" });
+    tabsMap.set(10, {
+        id: 10,
+        windowId: 1,
+        active: true,
+        url: "https://leetcode.com/problems/two-sum/"
+    });
+
+    const chrome = {
+        runtime: {
+            id: "ext-test-id-1234",
+            getURL: (p) => `chrome-extension://ext-test-id-1234/${p}`,
+            onInstalled: { addListener: (fn) => listeners.onInstalled.push(fn) },
+            onStartup: { addListener: (fn) => listeners.onStartup.push(fn) },
+            onMessage: { addListener: (fn) => listeners.onMessage.push(fn) }
+        },
+        storage: {
+            local: {
+                setAccessLevel: async (opts) => {
+                    hooks.accessLevelSet = opts.accessLevel;
+                },
+                set: async (obj) => {
+                    for (const [k, v] of Object.entries(obj)) {
+                        storageData[k] = structuredClone(v);
+                    }
+                },
+                get: async (key) => {
+                    if (typeof key === "string") {
+                        return key in storageData ? { [key]: structuredClone(storageData[key]) } : {};
+                    }
+                    return structuredClone(storageData);
+                },
+                remove: async (key) => {
+                    delete storageData[key];
+                }
+            }
+        },
+        declarativeNetRequest: {
+            getDynamicRules: async () => Array.from(dynamicRules.values()).map((r) => structuredClone(r)),
+            updateDynamicRules: async ({ removeRuleIds = [], addRules = [] }) => {
+                if (hooks.failActivateDnr && addRules.length > 0) {
+                    throw new Error("Simulated DNR failure");
+                }
+                for (const id of removeRuleIds) {
+                    dynamicRules.delete(id);
+                }
+                for (const rule of addRules) {
+                    dynamicRules.set(rule.id, structuredClone(rule));
+                }
+            }
+        },
+        alarms: {
+            create: async (name, info) => {
+                alarms.set(name, { name, ...info });
+            },
+            clear: async (name) => alarms.delete(name),
+            get: async (name) => alarms.get(name) || null,
+            onAlarm: { addListener: (fn) => listeners.onAlarm.push(fn) }
+        },
+        webNavigation: {
+            onHistoryStateUpdated: { addListener: (fn) => listeners.onHistoryStateUpdated.push(fn) },
+            onCommitted: { addListener: (fn) => listeners.onCommitted.push(fn) },
+            onReferenceFragmentUpdated: { addListener: (fn) => listeners.onReferenceFragmentUpdated.push(fn) }
+        },
+        windows: {
+            getLastFocused: async () => {
+                const w = windowsMap.get(hooks.lastFocusedWindowId);
+                if (!w) throw new Error("No window");
+                return structuredClone(w);
+            },
+            get: async (id) => {
+                if (!windowsMap.has(id)) throw new Error("No window with id: " + id);
+                return structuredClone(windowsMap.get(id));
+            },
+            update: async (id, info) => {
+                if (hooks.failWindowUpdate) throw new Error("Simulated fullscreen failure");
+                const w = windowsMap.get(id);
+                if (!w) throw new Error("No window with id: " + id);
+                Object.assign(w, info);
+                return structuredClone(w);
+            },
+            onRemoved: { addListener: (fn) => listeners.onWindowRemoved.push(fn) }
+        },
+        tabs: {
+            get: async (tabId) => {
+                const t = tabsMap.get(tabId);
+                if (!t) throw new Error("No tab: " + tabId);
+                return structuredClone(t);
+            },
+            update: async (tabId, props) => {
+                tabUpdates.push({ tabId, props: structuredClone(props) });
+                const t = tabsMap.get(tabId);
+                if (t && props.url) t.url = props.url;
+                return t ? structuredClone(t) : null;
+            },
+            query: async (q) => {
+                const all = Array.from(tabsMap.values());
+                return all.filter((t) => {
+                    if (q.windowId !== undefined && t.windowId !== q.windowId) return false;
+                    if (q.active !== undefined && t.active !== q.active) return false;
+                    if (q.url) {
+                        const urls = Array.isArray(q.url) ? q.url : [q.url];
+                        return urls.some((pat) => t.url && t.url.startsWith(pat.replace(/\*$/, "")));
+                    }
+                    return true;
+                }).map((t) => structuredClone(t));
+            },
+            sendMessage: async (tabId, msg) => {
+                sentTabMessages.push({ tabId, msg: structuredClone(msg) });
+            },
+            onRemoved: { addListener: (fn) => listeners.onTabRemoved.push(fn) }
+        },
+        scripting: {
+            executeScript: async (details) => {
+                injectedScripts.push(details);
+            }
+        }
+    };
+
+    if (initialOptions.preseed) Object.assign(storageData, structuredClone(initialOptions.preseed));
+    if (initialOptions.rules) {
+        for (const r of initialOptions.rules) dynamicRules.set(r.id, structuredClone(r));
+    }
+    if (initialOptions.alarms) {
+        for (const [k, v] of Object.entries(initialOptions.alarms)) alarms.set(k, v);
+    }
+
+    const context = {
+        chrome,
+        crypto: globalThis.crypto,
+        TextEncoder: globalThis.TextEncoder,
+        btoa: globalThis.btoa,
+        atob: globalThis.atob,
+        URL: globalThis.URL,
+        Date: globalThis.Date,
+        Set: globalThis.Set,
+        Map: globalThis.Map,
+        Math: globalThis.Math,
+        console: { log: () => {}, warn: () => {}, error: () => {} },
+        importScripts: (...paths) => {
+            for (const rel of paths) {
+                const abs = path.resolve(path.join(ROOT, "background"), rel);
+                vm.runInContext(fs.readFileSync(abs, "utf8"), context, { filename: abs });
+            }
+        }
+    };
+
+    vm.createContext(context);
+    vm.runInContext(
+        fs.readFileSync(path.join(ROOT, "background/service-worker.js"), "utf8"),
+        context,
+        { filename: "background/service-worker.js" }
+    );
+
+    function sendMsg(message, sender) {
+        return new Promise((resolve) => {
+            let responded = false;
+            const isAsync = listeners.onMessage[0](message, sender, (res) => {
+                responded = true;
+                resolve(res);
+            });
+            if (!isAsync && !responded) resolve(undefined);
+        });
+    }
+
+    return {
+        context,
+        storageData,
+        dynamicRules,
+        alarms,
+        windowsMap,
+        tabsMap,
+        sentTabMessages,
+        tabUpdates,
+        injectedScripts,
+        listeners,
+        hooks,
+        sendMsg,
+        trustedSender: { id: chrome.runtime.id },
+        blockedPageSender: {
+            id: chrome.runtime.id,
+            url: "chrome-extension://ext-test-id-1234/blocked/blocked.html",
+            tab: { id: 12, url: "chrome-extension://ext-test-id-1234/blocked/blocked.html" }
+        },
+        leetcodeSender: {
+            id: chrome.runtime.id,
+            url: "https://leetcode.com/problems/two-sum/submissions/",
+            tab: { id: 10, url: "https://leetcode.com/problems/two-sum/submissions/" }
+        }
+    };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 30));
+const normalize = (v) => JSON.parse(JSON.stringify(v));
+
+test("Manifest MV3 permissions and referenced files are valid", () => {
+    const m = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+    assert.equal(m.manifest_version, 3);
+    for (const p of ["storage", "tabs", "webNavigation", "declarativeNetRequest", "alarms", "scripting"]) {
+        assert.ok(m.permissions.includes(p), `Missing permission: ${p}`);
+    }
+    assert.ok(fs.existsSync(path.join(ROOT, m.background.service_worker)));
+    assert.ok(fs.existsSync(path.join(ROOT, m.action.default_popup)));
+    assert.ok(fs.existsSync(path.join(ROOT, "blocked/blocked.html")));
+    assert.ok(fs.existsSync(path.join(ROOT, "content/floating-timer.js")));
+});
+
+test("DNR rules allow exact LeetCode slug and redirect other HTTP/HTTPS main_frame", async () => {
+    const env = createMockEnv();
+    await flush();
+
+    const rules = normalize(env.context.createNavigationRules({
+        active: true,
+        platform: "leetcode",
+        problemSlug: "two-sum"
+    }));
+    const allow = rules.find((r) => r.id === 1001);
+    const block = rules.find((r) => r.id === 1002);
+
+    const allowRe = new RegExp(allow.condition.regexFilter, "i");
+    const blockRe = new RegExp(block.condition.regexFilter, "i");
+
+    assert.equal(allow.action.type, "allow");
+    assert.equal(block.action.type, "redirect");
+    assert.equal(block.action.redirect.extensionPath, "/blocked/blocked.html");
+    assert.ok(allowRe.test("https://leetcode.com/problems/two-sum/submissions/"));
+    assert.ok(allowRe.test("https://www.leetcode.com/problems/two-sum/?envType=daily"));
+    assert.ok(!allowRe.test("https://leetcode.com/problems/two-sum-ii/"));
+    assert.ok(!allowRe.test("https://evil.leetcode.com/problems/two-sum/"));
+    assert.ok(blockRe.test("https://youtube.com/"));
+    assert.ok(!blockRe.test("chrome-extension://ext-test-id-1234/blocked/blocked.html"));
+});
+
+test("Master key, sender isolation, and full session lifecycle work end-to-end", async () => {
+    const env = createMockEnv();
+    await flush();
+    const pass = "Strong-Coding-Focus-Key!";
+
+    assert.equal(env.hooks.accessLevelSet, "TRUSTED_CONTEXTS");
+    assert.equal((await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: "short" }, env.trustedSender)).success, false);
+    assert.equal((await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: pass }, env.trustedSender)).success, true);
+    assert.ok(!JSON.stringify(env.storageData).includes(pass));
+
+    const startRes = await env.sendMsg({ action: "START_FOCUS", duration: 25 }, env.trustedSender);
+    assert.equal(startRes.success, true);
+    assert.equal(startRes.session.schemaVersion, 2);
+    assert.equal(typeof startRes.session.sessionId, "string");
+    assert.equal(env.windowsMap.get(1).state, "fullscreen");
+
+    // blocked.html only gets sanitized public session
+    const pubRes = await env.sendMsg({ action: "GET_PUBLIC_SESSION" }, env.blockedPageSender);
+    assert.equal(pubRes.success, true);
+    assert.equal(pubRes.session.tabId, undefined);
+    assert.equal((await env.sendMsg({ action: "STOP_FOCUS", passphrase: pass }, env.blockedPageSender)).success, false);
+
+    // Pause, Resume, Stop require valid key
+    assert.equal((await env.sendMsg({ action: "PAUSE_FOCUS", passphrase: "wrong" }, env.trustedSender)).success, false);
+    const pauseRes = await env.sendMsg({ action: "PAUSE_FOCUS", passphrase: pass }, env.trustedSender);
+    assert.equal(pauseRes.session.status, "paused");
+    assert.equal(pauseRes.session.pauseReason, "manual");
+    assert.ok(!env.dynamicRules.has(1001) && !env.alarms.has("focus-session-expiry"));
+
+    const resumeRes = await env.sendMsg({ action: "RESUME_FOCUS", passphrase: pass }, env.trustedSender);
+    assert.equal(resumeRes.session.status, "active");
+    assert.equal(resumeRes.session.pauseReason, null);
+    assert.ok(env.dynamicRules.has(1001) && env.alarms.has("focus-session-expiry"));
+
+    const stopRes = await env.sendMsg({ action: "STOP_FOCUS", passphrase: pass }, env.trustedSender);
+    assert.equal(stopRes.success, true);
+    assert.equal(env.storageData.session, undefined);
+    assert.equal(env.windowsMap.get(1).state, "normal");
+});
+
+test("Stage 1 SPA locking redirects disallowed routes and enforces loop guard", async () => {
+    const env = createMockEnv();
+    await flush();
+    await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: "SPA-Lock-Strong-Key-123" }, env.trustedSender);
+    await env.sendMsg({ action: "START_FOCUS", duration: 25 }, env.trustedSender);
+
+    // Allowed subpage passes
+    assert.equal((await env.context.handleActiveNavigation({ tabId: 10, frameId: 0, url: "https://leetcode.com/problems/two-sum/submissions/", source: "webNavigation" })).redirected, false);
+
+    // Disallowed SPA navigation redirects back
+    const r1 = await env.context.handleActiveNavigation({ tabId: 10, frameId: 0, url: "https://leetcode.com/problems/add-two-numbers/", source: "webNavigation" });
+    assert.equal(r1.redirected, true);
+    assert.equal(r1.targetUrl, "https://leetcode.com/problems/two-sum/");
+
+    // Immediate second call hits cooldown guard
+    const r2 = await env.context.handleActiveNavigation({ tabId: 10, frameId: 0, url: "https://leetcode.com/contest/", source: "webNavigation" });
+    assert.equal(r2.redirected, false);
+    assert.equal(r2.cooldown, true);
+
+    // Anti-spoof: content script cannot redirect while real tab is on allowed problem
+    const spoof = await env.sendMsg({ action: "REPORT_DISALLOWED_ROUTE", url: "https://evil.com/" }, env.leetcodeSender);
+    assert.equal(spoof.redirected, false);
+});
+
+test("Stage 2 tab closure rebinds when another matching tab exists, else auto-pauses", async () => {
+    const env = createMockEnv();
+    await flush();
+    const pass = "Tab-Close-Strong-Key-123";
+    await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: pass }, env.trustedSender);
+    await env.sendMsg({ action: "START_FOCUS", duration: 25 }, env.trustedSender);
+
+    // Closing an unrelated tab is ignored
+    const unrelated = await env.context.handleTabRemoved(999, { isWindowClosing: false });
+    assert.equal(unrelated.action, "ignored");
+    assert.equal(env.storageData.session.status, "active");
+
+    // Add a second matching tab, then close the original tab → rebinds cleanly!
+    env.tabsMap.set(20, {
+        id: 20,
+        windowId: 1,
+        active: false,
+        url: "https://www.leetcode.com/problems/two-sum/submissions/"
+    });
+    env.tabsMap.delete(10);
+    const rebound = await env.context.handleTabRemoved(10, { isWindowClosing: false });
+    assert.equal(rebound.action, "rebound");
+    assert.equal(rebound.tabId, 20);
+    assert.equal(env.storageData.session.tabId, 20);
+    assert.equal(env.storageData.session.status, "active");
+    assert.ok(env.dynamicRules.has(1001) && env.alarms.has("focus-session-expiry"));
+
+    // Now close the LAST matching tab → auto-pauses and lifts DNR/alarm!
+    env.tabsMap.delete(20);
+    const paused = await env.context.handleTabRemoved(20, { isWindowClosing: false });
+    assert.equal(paused.action, "paused");
+    assert.equal(paused.reason, "tab_closed");
+    assert.equal(env.storageData.session.status, "paused");
+    assert.equal(env.storageData.session.pauseReason, "tab_closed");
+    assert.ok(env.storageData.session.remainingMs > 24 * 60 * 1000);
+    assert.ok(!env.dynamicRules.has(1001) && !env.dynamicRules.has(1002));
+    assert.ok(!env.alarms.has("focus-session-expiry"));
+
+    // Resuming still requires the Master Key
+    assert.equal((await env.sendMsg({ action: "RESUME_FOCUS", passphrase: "wrong" }, env.trustedSender)).success, false);
+    assert.equal((await env.sendMsg({ action: "RESUME_FOCUS", passphrase: pass }, env.trustedSender)).success, true);
+    assert.equal(env.storageData.session.status, "active");
+    assert.equal(env.storageData.session.pauseReason, null);
+});
+
+test("Stage 2 window closure rebinds across windows or auto-pauses idempotently", async () => {
+    const env = createMockEnv();
+    await flush();
+    await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: "Win-Close-Strong-Key-123" }, env.trustedSender);
+    await env.sendMsg({ action: "START_FOCUS", duration: 25 }, env.trustedSender);
+
+    // Add second window with matching problem
+    env.windowsMap.set(2, { id: 2, state: "normal" });
+    env.tabsMap.set(30, { id: 30, windowId: 2, active: true, url: "https://leetcode.com/problems/two-sum/" });
+    env.tabsMap.delete(10);
+    env.windowsMap.delete(1);
+
+    const rebound = await env.context.handleWindowRemoved(1);
+    assert.equal(rebound.action, "rebound");
+    assert.equal(env.storageData.session.windowId, 2);
+    assert.equal(env.storageData.session.tabId, 30);
+
+    // Close window 2 firing BOTH tab removal and window removal (realistic Chrome order)
+    env.tabsMap.delete(30);
+    env.windowsMap.delete(2);
+    const first = await env.context.handleTabRemoved(30, { isWindowClosing: true });
+    const second = await env.context.handleWindowRemoved(2);
+    assert.equal(first.action, "paused");
+    assert.equal(first.reason, "window_closed");
+    assert.equal(second.action, "ignored");
+    assert.equal(env.storageData.session.status, "paused");
+    assert.equal(env.storageData.session.pauseReason, "window_closed");
+});
+
+test("Stage 2 recovery migrates V1 session, rebinds stale tabId, and keeps active session on restart", async () => {
+    const expiresAt = Date.now() + 15 * 60 * 1000;
+
+    // V1 session missing schemaVersion, sessionId, pauseReason, completed; stale tabId 999
+    const env = createMockEnv({
+        preseed: {
+            session: {
+                active: true,
+                status: "active",
+                platform: "leetcode",
+                problemSlug: "two-sum",
+                tabId: 999,
+                windowId: 888,
+                originalWindowState: "normal",
+                startedAt: Date.now() - 10 * 60 * 1000,
+                durationMs: 25 * 60 * 1000,
+                expiresAt: expiresAt,
+                remainingMs: null
+            }
+        }
+    });
+    await flush();
+
+    // Schema upgraded cleanly and stale tabId 999 rebound to live tab 10
+    assert.equal(env.storageData.session.schemaVersion, 2);
+    assert.equal(typeof env.storageData.session.sessionId, "string");
+    assert.equal(env.storageData.session.tabId, 10);
+    assert.equal(env.storageData.session.windowId, 1);
+    assert.equal(env.alarms.get("focus-session-expiry").when, expiresAt);
+    assert.ok(env.dynamicRules.has(1001) && env.dynamicRules.has(1002));
+    assert.ok(env.injectedScripts.length >= 1);
+
+    // Recovery when no matching tab exists yet (e.g., Chrome still restoring tabs) keeps session active
+    const envNoTab = createMockEnv({
+        preseed: {
+            session: {
+                active: true,
+                status: "active",
+                platform: "leetcode",
+                problemSlug: "binary-search",
+                tabId: 500,
+                windowId: 500,
+                originalWindowState: "normal",
+                startedAt: Date.now() - 5 * 60 * 1000,
+                durationMs: 25 * 60 * 1000,
+                expiresAt: expiresAt,
+                remainingMs: null
+            }
+        }
+    });
+    await flush();
+    assert.equal(envNoTab.storageData.session.status, "active");
+    assert.equal(envNoTab.alarms.get("focus-session-expiry").when, expiresAt);
+    assert.ok(envNoTab.dynamicRules.has(1001) && envNoTab.dynamicRules.has(1002));
+});
+
+test("Stage 2 duplicate/expired alarm and corrupted session cleanup are safe", async () => {
+    const env = createMockEnv({
+        preseed: {
+            session: {
+                schemaVersion: 2,
+                sessionId: "expired-test-id",
+                active: true,
+                status: "active",
+                platform: "leetcode",
+                problemSlug: "two-sum",
+                tabId: 10,
+                windowId: 1,
+                originalWindowState: "normal",
+                startedAt: Date.now() - 30 * 60 * 1000,
+                durationMs: 25 * 60 * 1000,
+                expiresAt: Date.now() - 5000,
+                remainingMs: null,
+                pauseReason: null,
+                completed: false
+            }
+        }
+    });
+    env.windowsMap.get(1).state = "fullscreen";
+    await flush();
+    assert.equal(env.storageData.session, undefined);
+    assert.equal(env.windowsMap.get(1).state, "normal");
+    assert.ok(!env.dynamicRules.has(1001) && !env.alarms.has("focus-session-expiry"));
+
+    // Calling stop again after already finalized is a safe no-op
+    assert.equal(await env.context.stopFocusSession(), false);
+
+    // Corrupted session cleaned safely
+    const corrupt = createMockEnv({
+        preseed: { session: { active: true, status: "active", problemSlug: "../evil" } },
+        rules: [{ id: 1002, priority: 1, action: { type: "block" }, condition: { resourceTypes: ["main_frame"] } }]
+    });
+    await flush();
+    assert.equal(corrupt.storageData.session, undefined);
+    assert.ok(!corrupt.dynamicRules.has(1002));
+});
+
+test("Static security check across all extension JS files", () => {
+    const files = [
+        "background/service-worker.js",
+        "scripts/storage.js",
+        "scripts/security.js",
+        "scripts/focus.js",
+        "content/floating-timer.js",
+        "popup/popup.js",
+        "blocked/blocked.js"
+    ];
+    for (const rel of files) {
+        const content = fs.readFileSync(path.join(ROOT, rel), "utf8");
+        assert.ok(!/\beval\s*\(/.test(content), `Found eval in ${rel}`);
+        assert.ok(!/\bnew\s+Function\b/.test(content), `Found new Function in ${rel}`);
+        assert.ok(!/\.innerHTML\s*=/.test(content), `Found innerHTML in ${rel}`);
+        assert.ok(!/https?:\/\/(?!leetcode\.com|www\.leetcode\.com|\(www\\\\\.\)\?leetcode)/.test(content), `Unexpected URL in ${rel}`);
+    }
+});

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stay Focused — Coding Focus</title>
+    <link rel="stylesheet" href="blocked.css">
+</head>
+
+<body>
+    <main class="card" role="main">
+        <div class="brand">
+            <div class="logo">CF</div>
+            <div>
+                <h1>Coding Focus</h1>
+                <p class="subtitle">One problem at a time</p>
+            </div>
+        </div>
+
+        <h2 id="heading">Navigation paused for your focus session</h2>
+        <p id="message" class="message">
+            Stay committed to your current LeetCode problem until the timer finishes.
+        </p>
+
+        <div id="problem-box" class="problem-box hidden">
+            <span class="label">LOCKED PROBLEM</span>
+            <p id="problem-slug" class="problem-slug"></p>
+        </div>
+
+        <div id="timer-box" class="timer-box hidden">
+            <span class="label">TIME REMAINING</span>
+            <p id="countdown" class="countdown">--:--</p>
+        </div>
+
+        <div class="actions">
+            <a id="return-link" class="primary-btn" href="https://leetcode.com/">
+                Return to LeetCode
+            </a>
+        </div>
+
+        <p class="hint">
+            Need to pause or stop early? Click the Coding Focus icon in your browser toolbar and enter your Master Key.
+        </p>
+    </main>
+
+    <script src="blocked.js"></script>
+</body>
+
+</html>

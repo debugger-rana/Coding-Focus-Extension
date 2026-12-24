@@ -181,7 +181,14 @@ function updatePopup(session) {
             statusText.textContent = "Focus session is paused";
             countdownSection.classList.add("paused");
             timerLabel.textContent = "PAUSED — TIME LEFT";
-            timerCaption.textContent = "Navigation restrictions are paused.";
+
+            if (session.pauseReason === "tab_closed") {
+                timerCaption.textContent = "Auto-paused: problem tab was closed.";
+            } else if (session.pauseReason === "window_closed") {
+                timerCaption.textContent = "Auto-paused: browser window was closed.";
+            } else {
+                timerCaption.textContent = "Navigation restrictions are paused.";
+            }
 
             pauseButton.classList.add("hidden");
             resumeButton.classList.remove("hidden");
