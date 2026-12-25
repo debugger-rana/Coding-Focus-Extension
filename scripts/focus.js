@@ -4,7 +4,10 @@
 
 const FOCUS_ALARM_NAME = "focus-session-expiry";
 const ALLOWED_DURATIONS_MINUTES = new Set([25, 45, 60, 90]);
-const FLOATING_TIMER_SCRIPT = "content/floating-timer.js";
+const FLOATING_TIMER_SCRIPTS = [
+    "scripts/platforms.js",
+    "content/floating-timer.js"
+];
 
 // Redirect loop protection for SPA / History API route enforcement
 const REDIRECT_COOLDOWN_MS = 700;
@@ -77,6 +80,7 @@ function toPublicSession(session) {
         status: session.status,
         platform: session.platform,
         problemSlug: session.problemSlug,
+        lockedUrl: getLockedProblemUrl(session),
         startedAt: session.startedAt,
         durationMs: session.durationMs,
         expiresAt: session.expiresAt,
@@ -92,7 +96,10 @@ function isStoredSessionValid(session) {
     if (session.status !== "active" && session.status !== "paused") {
         return false;
     }
-    if (session.platform !== "leetcode" || !isValidProblemSlug(session.problemSlug)) {
+    if (
+        !globalThis.CodingFocusPlatforms.getPlatformAdapter(session.platform) ||
+        !isValidProblemSlug(session.problemSlug, session.platform)
+    ) {
         return false;
     }
     if (!Number.isFinite(session.durationMs) || session.durationMs <= 0) {
@@ -140,7 +147,7 @@ async function getCurrentProblem() {
     if (!currentTab) {
         return null;
     }
-    return parseLeetCodeProblemUrl(currentTab.url);
+    return parseSupportedProblemUrl(currentTab.url);
 }
 
 async function safelyRestoreWindowState(windowId, originalWindowState) {
@@ -168,7 +175,7 @@ async function ensureFloatingTimerInjected(tabId) {
     try {
         await chrome.scripting.executeScript({
             target: { tabId: tabId },
-            files: [FLOATING_TIMER_SCRIPT]
+            files: FLOATING_TIMER_SCRIPTS
         });
     } catch {
         // Tab may have been closed or navigated away; content_scripts handles future loads.
@@ -184,10 +191,7 @@ async function findMatchingProblemTabs(session, options = {}) {
 
     try {
         const tabs = await chrome.tabs.query({
-            url: [
-                "https://leetcode.com/problems/*",
-                "https://www.leetcode.com/problems/*"
-            ]
+            url: globalThis.CodingFocusPlatforms.getAllContentMatchPatterns()
         });
 
         return tabs.filter((tab) => {
@@ -235,13 +239,10 @@ async function notifySessionTab(session, publicSession) {
     }
 
     try {
-        const leetcodeTabs = await chrome.tabs.query({
-            url: [
-                "https://leetcode.com/problems/*",
-                "https://www.leetcode.com/problems/*"
-            ]
+        const platformTabs = await chrome.tabs.query({
+            url: globalThis.CodingFocusPlatforms.getAllContentMatchPatterns()
         });
-        for (const tab of leetcodeTabs) {
+        for (const tab of platformTabs) {
             if (typeof tab.id === "number") {
                 targetTabIds.add(tab.id);
             }
@@ -293,9 +294,9 @@ async function startFocusSession(duration) {
             throw new Error("No active browser tab found.");
         }
 
-        const problem = parseLeetCodeProblemUrl(currentTab.url);
+        const problem = parseSupportedProblemUrl(currentTab.url);
         if (!problem) {
-            throw new Error("Open a supported LeetCode problem before starting a focus session.");
+            throw new Error("Open a supported LeetCode, GeeksforGeeks, or HackerRank problem before starting.");
         }
 
         const currentWindow = await chrome.windows.get(currentTab.windowId);
@@ -312,6 +313,7 @@ async function startFocusSession(duration) {
             status: "active",
             platform: problem.platform,
             problemSlug: problem.problemSlug,
+            lockedUrl: problem.lockedUrl,
             tabId: currentTab.id,
             windowId: currentTab.windowId,
             originalWindowState: originalWindowState,

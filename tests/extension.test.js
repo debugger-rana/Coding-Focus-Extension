@@ -235,6 +235,16 @@ test("Manifest MV3 permissions and referenced files are valid", () => {
     for (const p of ["storage", "tabs", "webNavigation", "declarativeNetRequest", "alarms", "scripting"]) {
         assert.ok(m.permissions.includes(p), `Missing permission: ${p}`);
     }
+    for (const host of [
+        "https://leetcode.com/*",
+        "https://www.leetcode.com/*",
+        "https://www.geeksforgeeks.org/*",
+        "https://practice.geeksforgeeks.org/*",
+        "https://www.hackerrank.com/*"
+    ]) {
+        assert.ok(m.host_permissions.includes(host), `Missing host permission: ${host}`);
+    }
+    assert.ok(fs.existsSync(path.join(ROOT, "scripts/platforms.js")));
     assert.ok(fs.existsSync(path.join(ROOT, m.background.service_worker)));
     assert.ok(fs.existsSync(path.join(ROOT, m.action.default_popup)));
     assert.ok(fs.existsSync(path.join(ROOT, "blocked/blocked.html")));
@@ -502,9 +512,132 @@ test("Stage 2 duplicate/expired alarm and corrupted session cleanup are safe", a
     assert.ok(!corrupt.dynamicRules.has(1002));
 });
 
+test("Stage 3 multi-platform adapters: LeetCode, GeeksforGeeks, HackerRank", async () => {
+    const env = createMockEnv();
+    await flush();
+
+    // Duplicate load of scripts/platforms.js must be safe (no SyntaxError / redeclaration)
+    const platformsCode = fs.readFileSync(path.join(ROOT, "scripts/platforms.js"), "utf8");
+    vm.runInContext(platformsCode, env.context, { filename: "scripts/platforms.js" });
+
+    const P = env.context.CodingFocusPlatforms;
+
+    // GeeksforGeeks detection & version preservation
+    const gfgModern = normalize(P.getProblemIdentifier("https://www.geeksforgeeks.org/problems/kadanes-algorithm-1587115620/1"));
+    assert.equal(gfgModern.platform, "geeksforgeeks");
+    assert.equal(gfgModern.displayName, "GeeksforGeeks");
+    assert.equal(gfgModern.problemSlug, "kadanes-algorithm-1587115620");
+    assert.equal(gfgModern.lockedUrl, "https://www.geeksforgeeks.org/problems/kadanes-algorithm-1587115620/1");
+
+    const gfgZero = normalize(P.getProblemIdentifier("https://practice.geeksforgeeks.org/problems/two-sum-01/0"));
+    assert.equal(gfgZero.platform, "geeksforgeeks");
+    assert.equal(gfgZero.lockedUrl, "https://www.geeksforgeeks.org/problems/two-sum-01/0");
+
+    // Regular GFG articles and evil subdomains must be rejected
+    assert.equal(P.getProblemIdentifier("https://www.geeksforgeeks.org/binary-search/"), null);
+    assert.equal(P.getProblemIdentifier("https://evil.geeksforgeeks.org/problems/two-sum/1"), null);
+    assert.equal(P.getProblemIdentifier("http://www.geeksforgeeks.org/problems/two-sum/1"), null);
+
+    // HackerRank detection (standard + legacy underscore slugs)
+    const hr = normalize(P.getProblemIdentifier("https://www.hackerrank.com/challenges/climbing-the-leaderboard/problem"));
+    assert.equal(hr.platform, "hackerrank");
+    assert.equal(hr.displayName, "HackerRank");
+    assert.equal(hr.problemSlug, "climbing-the-leaderboard");
+    assert.equal(hr.lockedUrl, "https://www.hackerrank.com/challenges/climbing-the-leaderboard/problem");
+
+    const hrUnderscore = normalize(P.getProblemIdentifier("https://hackerrank.com/challenges/py_hello_world/submissions"));
+    assert.equal(hrUnderscore.platform, "hackerrank");
+    assert.equal(hrUnderscore.problemSlug, "py_hello_world");
+
+    assert.equal(P.getProblemIdentifier("https://www.hackerrank.com/domains/algorithms"), null);
+    assert.equal(P.getProblemIdentifier("https://evil.hackerrank.com/challenges/solve-me-first/problem"), null);
+
+    // DNR regex checks prevent prefix collisions & isolate platforms
+    const gfgRules = normalize(env.context.createNavigationRules({
+        active: true,
+        platform: "geeksforgeeks",
+        problemSlug: "kadanes-algorithm"
+    }));
+    const gfgAllow = new RegExp(gfgRules.find((r) => r.id === 1001).condition.regexFilter, "i");
+    assert.ok(gfgAllow.test("https://www.geeksforgeeks.org/problems/kadanes-algorithm/1"));
+    assert.ok(gfgAllow.test("https://practice.geeksforgeeks.org/problems/kadanes-algorithm/0"));
+    assert.ok(!gfgAllow.test("https://www.geeksforgeeks.org/problems/kadanes-algorithm-1587115620/1"));
+    assert.ok(!gfgAllow.test("https://leetcode.com/problems/two-sum/"));
+
+    const hrRules = normalize(env.context.createNavigationRules({
+        active: true,
+        platform: "hackerrank",
+        problemSlug: "solve-me-first"
+    }));
+    const hrAllow = new RegExp(hrRules.find((r) => r.id === 1001).condition.regexFilter, "i");
+    assert.ok(hrAllow.test("https://www.hackerrank.com/challenges/solve-me-first/problem"));
+    assert.ok(hrAllow.test("https://www.hackerrank.com/challenges/solve-me-first/submissions"));
+    assert.ok(hrAllow.test("https://hackerrank.com/challenges/solve-me-first/leaderboard"));
+    assert.ok(!hrAllow.test("https://www.hackerrank.com/challenges/solve-me-first-2/problem"));
+    assert.ok(!hrAllow.test("https://www.geeksforgeeks.org/problems/kadanes-algorithm/1"));
+});
+
+test("Stage 3 full session lifecycle on GeeksforGeeks and HackerRank (cross-platform lock)", async () => {
+    const env = createMockEnv();
+    await flush();
+    const pass = "Multi-Platform-Strong-Key";
+    await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: pass }, env.trustedSender);
+
+    // Start on GeeksforGeeks /0 problem
+    env.tabsMap.get(10).url = "https://www.geeksforgeeks.org/problems/missing-number-in-array1416/0";
+    const gfgStart = await env.sendMsg({ action: "START_FOCUS", duration: 25 }, env.trustedSender);
+    assert.equal(gfgStart.success, true);
+    assert.equal(gfgStart.session.platform, "geeksforgeeks");
+    assert.equal(gfgStart.session.lockedUrl, "https://www.geeksforgeeks.org/problems/missing-number-in-array1416/0");
+
+    // Cross-platform SPA navigation to LeetCode redirects back to exact GFG /0 URL
+    const navToLc = await env.context.handleActiveNavigation({
+        tabId: 10,
+        frameId: 0,
+        url: "https://leetcode.com/problems/two-sum/",
+        source: "webNavigation"
+    });
+    assert.equal(navToLc.redirected, true);
+    assert.equal(navToLc.targetUrl, "https://www.geeksforgeeks.org/problems/missing-number-in-array1416/0");
+
+    await env.sendMsg({ action: "STOP_FOCUS", passphrase: pass }, env.trustedSender);
+
+    // Start on HackerRank challenge & verify allowed subpages + disallowed challenge redirect
+    env.tabsMap.get(10).url = "https://www.hackerrank.com/challenges/simple-array-sum/problem";
+    const hrStart = await env.sendMsg({ action: "START_FOCUS", duration: 45 }, env.trustedSender);
+    assert.equal(hrStart.success, true);
+    assert.equal(hrStart.session.platform, "hackerrank");
+
+    // Subpages allowed
+    assert.equal((await env.context.handleActiveNavigation({
+        tabId: 10,
+        frameId: 0,
+        url: "https://www.hackerrank.com/challenges/simple-array-sum/submissions",
+        source: "webNavigation"
+    })).redirected, false);
+
+    // Switching challenge redirects back
+    const navOtherHr = await env.context.handleActiveNavigation({
+        tabId: 10,
+        frameId: 0,
+        url: "https://www.hackerrank.com/challenges/compare-the-triplets/problem",
+        source: "webNavigation"
+    });
+    assert.equal(navOtherHr.redirected, true);
+    assert.equal(navOtherHr.targetUrl, "https://www.hackerrank.com/challenges/simple-array-sum/problem");
+
+    // Closing last HackerRank tab auto-pauses cleanly
+    env.tabsMap.delete(10);
+    const paused = await env.context.handleTabRemoved(10, { isWindowClosing: false });
+    assert.equal(paused.action, "paused");
+    assert.equal(paused.reason, "tab_closed");
+    assert.ok(!env.dynamicRules.has(1001) && !env.alarms.has("focus-session-expiry"));
+});
+
 test("Static security check across all extension JS files", () => {
     const files = [
         "background/service-worker.js",
+        "scripts/platforms.js",
         "scripts/storage.js",
         "scripts/security.js",
         "scripts/focus.js",
@@ -517,6 +650,9 @@ test("Static security check across all extension JS files", () => {
         assert.ok(!/\beval\s*\(/.test(content), `Found eval in ${rel}`);
         assert.ok(!/\bnew\s+Function\b/.test(content), `Found new Function in ${rel}`);
         assert.ok(!/\.innerHTML\s*=/.test(content), `Found innerHTML in ${rel}`);
-        assert.ok(!/https?:\/\/(?!leetcode\.com|www\.leetcode\.com|\(www\\\\\.\)\?leetcode)/.test(content), `Unexpected URL in ${rel}`);
+        assert.ok(
+            !/https?:\/\/(?!(?:www\.)?(?:leetcode\.com|geeksforgeeks\.org|hackerrank\.com)|practice\.geeksforgeeks\.org|\(www\\\\\.\)\?(?:leetcode|hackerrank)|\(www\\\\\.\|practice\\\\\.\)\?geeksforgeeks)/.test(content),
+            `Unexpected URL in ${rel}`
+        );
     }
 });

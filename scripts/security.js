@@ -15,87 +15,34 @@ const MASTER_KEY_MIN_LENGTH = 12;
 const MASTER_KEY_SALT_BYTES = 16;
 const MASTER_KEY_DERIVED_BITS = 256;
 
-// LeetCode slug format (lowercase alphanumeric segments separated by hyphens)
-const PROBLEM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const ALLOWED_LEETCODE_HOSTS = new Set(["leetcode.com", "www.leetcode.com"]);
-
 // ------------------------------------------
-// 1. URL & SLUG VALIDATION
+// 1. URL & SLUG VALIDATION (VIA platforms.js)
 // ------------------------------------------
 
-function isValidProblemSlug(slug) {
-    return typeof slug === "string" && PROBLEM_SLUG_PATTERN.test(slug);
+function isValidProblemSlug(slug, platform = "leetcode") {
+    return globalThis.CodingFocusPlatforms.isValidProblemSlug(platform, slug);
 }
 
 /**
- * Parse a URL string and return LeetCode problem metadata if supported.
- * Only accepts https://leetcode.com/problems/<slug>[/...]
- * and https://www.leetcode.com/problems/<slug>[/...].
+ * Parse a URL string and return supported platform problem metadata.
+ * Supports LeetCode, GeeksforGeeks Practice, and HackerRank Challenges.
  */
+function parseSupportedProblemUrl(urlString) {
+    return globalThis.CodingFocusPlatforms.getProblemIdentifier(urlString);
+}
+
+// Preserved alias for backwards compatibility with existing callers/tests
 function parseLeetCodeProblemUrl(urlString) {
-    if (typeof urlString !== "string") {
-        return null;
-    }
-
-    let url;
-    try {
-        url = new URL(urlString);
-    } catch {
-        return null;
-    }
-
-    if (url.protocol !== "https:") {
-        return null;
-    }
-
-    if (!ALLOWED_LEETCODE_HOSTS.has(url.hostname.toLowerCase())) {
-        return null;
-    }
-
-    const parts = url.pathname.split("/").filter(Boolean);
-    if (parts.length < 2 || parts[0].toLowerCase() !== "problems") {
-        return null;
-    }
-
-    const problemSlug = parts[1].toLowerCase();
-    if (!isValidProblemSlug(problemSlug)) {
-        return null;
-    }
-
-    return {
-        platform: "leetcode",
-        problemSlug: problemSlug
-    };
+    const parsed = parseSupportedProblemUrl(urlString);
+    return parsed && parsed.platform === "leetcode" ? parsed : null;
 }
 
 function isAllowedProblemUrl(urlString, session) {
-    if (
-        !session ||
-        session.active !== true ||
-        session.platform !== "leetcode" ||
-        !isValidProblemSlug(session.problemSlug)
-    ) {
-        return false;
-    }
-
-    const parsed = parseLeetCodeProblemUrl(urlString);
-    return (
-        parsed !== null &&
-        parsed.platform === session.platform &&
-        parsed.problemSlug === session.problemSlug
-    );
+    return globalThis.CodingFocusPlatforms.isAllowedSubpage(urlString, session);
 }
 
 function getLockedProblemUrl(session) {
-    if (
-        !session ||
-        session.active !== true ||
-        session.platform !== "leetcode" ||
-        !isValidProblemSlug(session.problemSlug)
-    ) {
-        return null;
-    }
-    return `https://leetcode.com/problems/${session.problemSlug}/`;
+    return globalThis.CodingFocusPlatforms.getLockedProblemUrl(session);
 }
 
 function isWebUrl(urlString) {
@@ -115,27 +62,19 @@ function isWebUrl(urlString) {
 // ------------------------------------------
 
 /**
- * Build dynamic DNR rules for the active LeetCode problem.
+ * Build dynamic DNR rules for the active coding problem on any supported platform.
  *
- * Uses an exact RE2 regexFilter instead of loose urlFilter/substring
- * matching so only https://leetcode.com or https://www.leetcode.com
- * with the exact problem slug (plus legitimate subpaths/query/hash)
- * is allowed. Other HTTP/HTTPS main_frame requests redirect to the
- * friendly extension blocked page. Subresources (scripts, styles,
- * images, API requests) remain untouched.
+ * Uses an exact RE2 regexFilter from platforms.js instead of loose substring
+ * matching so only the exact problem slug (plus legitimate subpaths/query/hash)
+ * is allowed. Other HTTP/HTTPS main_frame requests redirect to the friendly
+ * extension blocked page. Subresources (scripts, styles, images, API requests)
+ * remain untouched.
  */
 function createNavigationRules(session) {
-    if (
-        !session ||
-        session.active !== true ||
-        session.platform !== "leetcode" ||
-        !isValidProblemSlug(session.problemSlug)
-    ) {
+    const allowedRegex = globalThis.CodingFocusPlatforms.getAllowRegex(session);
+    if (!allowedRegex) {
         return [];
     }
-
-    const allowedRegex =
-        `^https://(www\\.)?leetcode\\.com/problems/${session.problemSlug}([/?#]|$)`;
 
     return [
         {
@@ -387,15 +326,18 @@ function isExtensionPageSender(sender) {
 
 /**
  * Content-script senders must belong to this extension and originate from
- * a supported LeetCode problem URL.
+ * a supported coding platform problem URL.
  */
-function isLeetCodeProblemSender(sender) {
+function isSupportedProblemSender(sender) {
     if (!sender || sender.id !== chrome.runtime.id || !sender.tab) {
         return false;
     }
     const tabUrl = sender.url || sender.tab.url || "";
-    return parseLeetCodeProblemUrl(tabUrl) !== null;
+    return parseSupportedProblemUrl(tabUrl) !== null;
 }
+
+// Preserved alias
+const isLeetCodeProblemSender = isSupportedProblemSender;
 
 /**
  * Used only for non-privileged route-change notifications where the

@@ -155,6 +155,19 @@ function renderCountdown(session) {
     countdownInterval = setInterval(tick, 1000);
 }
 
+function formatProblemLabel(problemOrSession) {
+    if (!problemOrSession || !problemOrSession.problemSlug) {
+        return "";
+    }
+    const platforms = globalThis.CodingFocusPlatforms;
+    const platformName = platforms && typeof platforms.getPlatformDisplayName === "function"
+        ? platforms.getPlatformDisplayName(problemOrSession.platform)
+        : "";
+    return platformName
+        ? `${platformName}: ${problemOrSession.problemSlug}`
+        : problemOrSession.problemSlug;
+}
+
 function updatePopup(session) {
     closeAuthPanel();
 
@@ -174,7 +187,7 @@ function updatePopup(session) {
         countdownSection.classList.remove("hidden");
         stopButton.classList.remove("hidden");
 
-        problemText.textContent = `Current problem: ${session.problemSlug}`;
+        problemText.textContent = `Current problem: ${formatProblemLabel(session)}`;
 
         if (session.status === "paused") {
             statusIndicator.className = "status-indicator paused";
@@ -228,10 +241,10 @@ function updatePopup(session) {
     stopButton.classList.add("hidden");
 
     if (currentDetectedProblem && currentDetectedProblem.problemSlug) {
-        problemText.textContent = `Detected problem: ${currentDetectedProblem.problemSlug}`;
+        problemText.textContent = `Detected problem: ${formatProblemLabel(currentDetectedProblem)}`;
         startButton.disabled = false;
     } else {
-        problemText.textContent = "Open a LeetCode problem to start a session.";
+        problemText.textContent = "Open a LeetCode, GeeksforGeeks, or HackerRank problem to start.";
         startButton.disabled = true;
     }
 }

@@ -1,3 +1,4 @@
+importScripts("../scripts/platforms.js");
 importScripts("../scripts/storage.js");
 importScripts("../scripts/security.js");
 importScripts("../scripts/focus.js");

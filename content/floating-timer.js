@@ -29,24 +29,15 @@
     // 1. HELPERS
     // ------------------------------------------
 
-    function getCurrentSlugFromLocation() {
-        const host = window.location.hostname.toLowerCase();
-        if (host !== "leetcode.com" && host !== "www.leetcode.com") {
-            return null;
-        }
-        const parts = window.location.pathname.split("/").filter(Boolean);
-        if (parts.length < 2 || parts[0].toLowerCase() !== "problems") {
-            return null;
-        }
-        return parts[1].toLowerCase();
-    }
-
     function isMatchingProblemPage(session) {
-        if (!session || session.active !== true || session.platform !== "leetcode") {
+        if (!session || session.active !== true) {
             return false;
         }
-        const currentSlug = getCurrentSlugFromLocation();
-        return currentSlug !== null && currentSlug === session.problemSlug;
+        const platforms = globalThis.CodingFocusPlatforms;
+        if (platforms && typeof platforms.isAllowedSubpage === "function") {
+            return platforms.isAllowedSubpage(window.location.href, session);
+        }
+        return false;
     }
 
     function formatTime(remainingMs) {

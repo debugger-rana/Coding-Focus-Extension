@@ -2,7 +2,7 @@
 
 **Stay on one coding problem until the timer hits zero.**
 
-Coding Focus is a lightweight Chrome extension built for people solving [LeetCode](https://leetcode.com) problems. Think of it like a **digital study timer that gently closes the doors to distracting websites** while you work—with a small countdown clock that floats right on your screen and a personal passcode (Master Key) so you can't quit early by impulse.
+Coding Focus is a lightweight Chrome extension built for people solving coding problems on **[LeetCode](https://leetcode.com)**, **[GeeksforGeeks Practice](https://www.geeksforgeeks.org/explore)**, and **[HackerRank](https://www.hackerrank.com)**. Think of it like a **digital study timer that gently closes the doors to distracting websites** while you work—with a small countdown clock that floats right on your screen and a personal passcode (Master Key) so you can't quit early by impulse.
 
 > **100% private & local:** No account, no internet server, no ads, and no tracking. Everything stays inside your own browser.
 
@@ -27,9 +27,9 @@ Create a passcode once; pausing, resuming, or stopping early always asks for it.
 
 ## What It Does (In Plain English)
 
-- **Spots your problem automatically:** Open any LeetCode problem, click the **CF** icon in Chrome, and it detects which problem you're working on.
+- **Spots your problem automatically:** Open any problem on **LeetCode**, **GeeksforGeeks Practice**, or **HackerRank**, click the **CF** icon in Chrome, and it detects the platform and problem automatically.
 - **Pick a focus block:** Choose **25, 45, 60, or 90 minutes**.
-- **Keeps you on that problem:** Blocks normal navigation to other websites (showing a friendly **"Stay Focused"** page with a button back to your problem) and automatically pulls you back if you click another LeetCode problem or use Back/Forward mid-session. Legitimate tabs on the same problem (like **Description** and **Submissions**) keep working.
+- **Keeps you on that problem:** Blocks normal navigation to other websites (showing a friendly **"Stay Focused"** page with a button back to your problem) and automatically pulls you back if you click another problem or use Back/Forward mid-session. Legitimate tabs on the same problem (like **Description**, **Submissions**, and **Leaderboard**) keep working.
 - **Switches to fullscreen:** Helps clear away tab clutter so your eyes stay on the problem.
 - **Tiny movable countdown:** A small clock (`24:38`) sits on the page. Drag it to any corner—it stays visible even if you resize your window.
 - **Stops impulse quitting:** Want to pause, resume, or stop early? You have to enter your **Master Key** first.
@@ -76,7 +76,7 @@ Here is why Chrome asks for each permission:
 | `webNavigation` | Spots internal page switches inside LeetCode (like clicking another problem or pressing Back/Forward) and guides you back to your locked problem. |
 | `alarms` | Sets a reliable wake-up alarm so the session ends on time even when Chrome puts background code to sleep. |
 | `scripting` | Places the floating timer on an already-open LeetCode tab right away without forcing a page reload. |
-| `leetcode.com` / `www.leetcode.com` | Only accesses LeetCode pages—no other websites. |
+| `leetcode.com`, `geeksforgeeks.org`, `hackerrank.com` | Only accesses those three coding platforms (including `www.` and legacy `practice.geeksforgeeks.org`)—no other websites. |
 
 ---
 
@@ -87,7 +87,7 @@ Here is why Chrome asks for each permission:
 - **OS shortcuts aren't blocked:** Chrome extensions can't stop `Alt+Tab` or switching to another app.
 - **A focus barrier, not bank-level security:** Because everything runs locally on your own PC, someone with access to your browser settings can still disable or uninstall the extension.
 - **No password recovery server:** If you forget your Master Key, wait for the timer to expire automatically or reinstall the extension.
-- **LeetCode only (for V1):** Other platforms aren't supported yet.
+- **Supported platforms (V2 Stage 3):** Supports **LeetCode** (`/problems/<slug>/`), **GeeksforGeeks Practice** (`/problems/<slug>/<version>`), and **HackerRank** (`/challenges/<slug>/`). Regular GeeksforGeeks tutorial articles are intentionally excluded so they don't trigger a coding session.
 - **No Chrome Web Store icons yet:** Before publishing to the Store, add `16px`, `48px`, and `128px` PNG icons in `assets/icons/` and link them in `manifest.json`.
 
 ---
@@ -112,6 +112,7 @@ coding-focus-extension/
 │   ├── popup.css                 # Dark-mode styling
 │   └── popup.js                  # Popup buttons, forms & live countdown
 ├── scripts/
+│   ├── platforms.js              # Shared adapter for LeetCode, GeeksforGeeks & HackerRank
 │   ├── storage.js                # Safe local storage helpers (trusted pages only)
 │   ├── security.js               # URL rules, website blocker & Master Key hashing
 │   └── focus.js                  # Start / Pause / Resume / Stop / Recovery logic

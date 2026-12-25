@@ -6,7 +6,6 @@ const timerBoxEl = document.getElementById("timer-box");
 const countdownEl = document.getElementById("countdown");
 const returnLinkEl = document.getElementById("return-link");
 
-const PROBLEM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 let tickInterval = null;
 
 function formatTime(remainingMs) {
@@ -23,11 +22,23 @@ function stopTicker() {
     }
 }
 
-function getSafeProblemUrl(slug) {
-    if (typeof slug !== "string" || !PROBLEM_SLUG_PATTERN.test(slug)) {
-        return "https://leetcode.com/";
+function getSafeProblemUrl(session) {
+    const platforms = globalThis.CodingFocusPlatforms;
+    if (platforms && typeof platforms.getLockedProblemUrl === "function") {
+        const url = platforms.getLockedProblemUrl(session);
+        if (url) {
+            return url;
+        }
     }
-    return `https://leetcode.com/problems/${slug}/`;
+    return "https://leetcode.com/";
+}
+
+function getPlatformName(platform) {
+    const platforms = globalThis.CodingFocusPlatforms;
+    if (platforms && typeof platforms.getPlatformDisplayName === "function") {
+        return platforms.getPlatformDisplayName(platform);
+    }
+    return "Coding Platform";
 }
 
 function renderSession(session) {
@@ -43,11 +54,12 @@ function renderSession(session) {
         return;
     }
 
-    const safeUrl = getSafeProblemUrl(session.problemSlug);
-    problemSlugEl.textContent = session.problemSlug;
+    const platformName = getPlatformName(session.platform);
+    const safeUrl = getSafeProblemUrl(session);
+    problemSlugEl.textContent = `${platformName}: ${session.problemSlug}`;
     problemBoxEl.classList.remove("hidden");
     returnLinkEl.href = safeUrl;
-    returnLinkEl.textContent = "Return to Problem";
+    returnLinkEl.textContent = `Return to ${platformName} Problem`;
 
     if (session.status === "paused") {
         headingEl.textContent = "Focus session is paused";
