@@ -12,13 +12,21 @@
 
     let currentSession = null;
     let savedPosition = null;
+    let isExpanded = false;
+    let isCompletedState = false;
     let tickInterval = null;
     let expiryCheckInFlight = false;
+    let lastReportedDisallowedUrl = null;
+    let noticeTimeout = null;
+    let completedTimeout = null;
 
     let hostEl = null;
     let widgetEl = null;
     let timeEl = null;
     let statusDotEl = null;
+    let metaEl = null;
+    let statusTextEl = null;
+    let noticeEl = null;
 
     let dragState = null;
 
@@ -26,24 +34,15 @@
     // 1. HELPERS
     // ------------------------------------------
 
-    function getCurrentSlugFromLocation() {
-        const host = window.location.hostname.toLowerCase();
-        if (host !== "leetcode.com" && host !== "www.leetcode.com") {
-            return null;
-        }
-        const parts = window.location.pathname.split("/").filter(Boolean);
-        if (parts.length < 2 || parts[0].toLowerCase() !== "problems") {
-            return null;
-        }
-        return parts[1].toLowerCase();
-    }
-
     function isMatchingProblemPage(session) {
-        if (!session || session.active !== true || session.platform !== "leetcode") {
+        if (!session || session.active !== true) {
             return false;
         }
-        const currentSlug = getCurrentSlugFromLocation();
-        return currentSlug !== null && currentSlug === session.problemSlug;
+        const platforms = globalThis.CodingFocusPlatforms;
+        if (platforms && typeof platforms.isAllowedSubpage === "function") {
+            return platforms.isAllowedSubpage(window.location.href, session);
+        }
+        return false;
     }
 
     function formatTime(remainingMs) {
@@ -150,6 +149,14 @@
                 cursor: grabbing;
                 border-color: #3b82f6;
             }
+            .cf-widget.expanded {
+                width: 184px;
+                padding: 8px 11px 9px;
+            }
+            .cf-widget.completed {
+                border-color: #22c55e;
+                background: rgba(5, 46, 22, 0.94);
+            }
             .cf-header {
                 display: flex;
                 align-items: center;
@@ -171,6 +178,42 @@
             }
             .cf-dot.paused {
                 background: #f59e0b;
+            }
+            .cf-dot.completed {
+                background: #4ade80;
+            }
+            .cf-meta {
+                display: none;
+                margin-top: 3px;
+                margin-bottom: 4px;
+                font-size: 10px;
+                color: #cbd5e1;
+                line-height: 1.25;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .cf-widget.expanded .cf-meta {
+                display: block;
+            }
+            .cf-status-pill {
+                display: none;
+                font-size: 9px;
+                font-weight: 600;
+                color: #93c5fd;
+                text-align: center;
+                margin-top: 2px;
+                letter-spacing: 0.4px;
+                text-transform: uppercase;
+            }
+            .cf-widget.expanded .cf-status-pill {
+                display: block;
+            }
+            .cf-status-pill.paused {
+                color: #fcd34d;
+            }
+            .cf-status-pill.completed {
+                color: #86efac;
             }
             .cf-label {
                 font-size: 7.5px;
@@ -207,6 +250,25 @@
             }
             .cf-time.paused {
                 color: #fcd34d;
+            }
+            .cf-time.completed {
+                color: #86efac;
+            }
+            .cf-notice {
+                margin-top: 5px;
+                padding: 3px 6px;
+                border-radius: 6px;
+                background: rgba(127, 29, 29, 0.92);
+                border: 1px solid #ef4444;
+                color: #fecaca;
+                font-size: 9px;
+                font-weight: 600;
+                line-height: 1.25;
+                text-align: center;
+                display: none;
+            }
+            .cf-notice.visible {
+                display: block;
             }
         `;
 
@@ -245,19 +307,50 @@
         timeEl.className = "cf-time";
         timeEl.textContent = "--:--";
 
+        metaEl = document.createElement("div");
+        metaEl.className = "cf-meta";
+
+        statusTextEl = document.createElement("div");
+        statusTextEl.className = "cf-status-pill";
+
+        noticeEl = document.createElement("div");
+        noticeEl.className = "cf-notice";
+        noticeEl.setAttribute("role", "status");
+
         widgetEl.appendChild(header);
+        widgetEl.appendChild(metaEl);
         widgetEl.appendChild(timeEl);
+        widgetEl.appendChild(statusTextEl);
+        widgetEl.appendChild(noticeEl);
 
         shadow.appendChild(style);
         shadow.appendChild(widgetEl);
         document.documentElement.appendChild(hostEl);
 
         attachDragListeners(widgetEl);
+        applyModeClass();
+        applyPosition(savedPosition);
+    }
+
+    function applyModeClass() {
+        if (!widgetEl) {
+            return;
+        }
+        widgetEl.classList.toggle("expanded", isExpanded);
         applyPosition(savedPosition);
     }
 
     function removeWidget() {
         stopTickInterval();
+        if (noticeTimeout !== null) {
+            clearTimeout(noticeTimeout);
+            noticeTimeout = null;
+        }
+        if (completedTimeout !== null) {
+            clearTimeout(completedTimeout);
+            completedTimeout = null;
+        }
+        isCompletedState = false;
         dragState = null;
         if (hostEl) {
             hostEl.remove();
@@ -266,6 +359,85 @@
         widgetEl = null;
         timeEl = null;
         statusDotEl = null;
+        metaEl = null;
+        statusTextEl = null;
+        noticeEl = null;
+    }
+
+    function showCompletedState(session) {
+        stopTickInterval();
+        isCompletedState = true;
+        currentSession = session || currentSession;
+
+        ensureWidgetMounted();
+        hostEl.style.display = "";
+        widgetEl.classList.add("completed");
+        statusDotEl.className = "cf-dot completed";
+        timeEl.className = "cf-time completed";
+        timeEl.textContent = "00:00";
+
+        if (metaEl && session) {
+            const platforms = globalThis.CodingFocusPlatforms;
+            const pName = platforms ? platforms.getPlatformDisplayName(session.platform) : "";
+            metaEl.textContent = pName ? `${pName}: ${session.problemSlug}` : session.problemSlug;
+        }
+        if (statusTextEl) {
+            statusTextEl.className = "cf-status-pill completed";
+            statusTextEl.textContent = "Session Complete!";
+        }
+        widgetEl.title = "Coding Focus — Session complete!";
+
+        if (completedTimeout !== null) {
+            clearTimeout(completedTimeout);
+        }
+        completedTimeout = setTimeout(() => {
+            currentSession = null;
+            removeWidget();
+        }, 4000);
+    }
+
+    function showLockNotice(text) {
+        if (!currentSession || currentSession.status !== "active") {
+            return;
+        }
+        ensureWidgetMounted();
+        hostEl.style.display = "";
+        if (!noticeEl) {
+            return;
+        }
+        noticeEl.textContent = text;
+        noticeEl.classList.add("visible");
+        if (noticeTimeout !== null) {
+            clearTimeout(noticeTimeout);
+        }
+        noticeTimeout = setTimeout(() => {
+            if (noticeEl) {
+                noticeEl.classList.remove("visible");
+            }
+            noticeTimeout = null;
+        }, 2500);
+    }
+
+    function checkRouteAndReport() {
+        if (!currentSession || currentSession.status !== "active") {
+            lastReportedDisallowedUrl = null;
+            return;
+        }
+
+        if (isMatchingProblemPage(currentSession)) {
+            lastReportedDisallowedUrl = null;
+            return;
+        }
+
+        const currentHref = window.location.href;
+        if (lastReportedDisallowedUrl === currentHref) {
+            return;
+        }
+        lastReportedDisallowedUrl = currentHref;
+
+        sendRuntimeMessage({
+            action: "REPORT_DISALLOWED_ROUTE"
+        });
     }
 
     // ------------------------------------------
@@ -333,6 +505,14 @@
                     action: "SAVE_TIMER_POSITION",
                     position: savedPosition
                 });
+            } else if (!moved && event.type === "pointerup") {
+                // Clean click without dragging toggles compact <-> expanded mode
+                isExpanded = !isExpanded;
+                applyModeClass();
+                sendRuntimeMessage({
+                    action: "SAVE_TIMER_EXPANDED",
+                    expanded: isExpanded
+                });
             }
         }
 
@@ -374,8 +554,13 @@
     }
 
     function renderTick() {
+        if (isCompletedState) {
+            return;
+        }
+
         if (!currentSession || !isMatchingProblemPage(currentSession)) {
-            if (hostEl) {
+            checkRouteAndReport();
+            if (hostEl && noticeTimeout === null) {
                 hostEl.style.display = "none";
             }
             if (!currentSession) {
@@ -384,21 +569,39 @@
             return;
         }
 
+        lastReportedDisallowedUrl = null;
         ensureWidgetMounted();
         hostEl.style.display = "";
+        widgetEl.classList.remove("completed");
+
+        if (metaEl) {
+            const platforms = globalThis.CodingFocusPlatforms;
+            const pName = platforms ? platforms.getPlatformDisplayName(currentSession.platform) : "";
+            metaEl.textContent = pName
+                ? `${pName}: ${currentSession.problemSlug}`
+                : currentSession.problemSlug;
+        }
 
         if (currentSession.status === "paused") {
-            statusDotEl.classList.add("paused");
-            timeEl.classList.add("paused");
+            statusDotEl.className = "cf-dot paused";
+            timeEl.className = "cf-time paused";
+            if (statusTextEl) {
+                statusTextEl.className = "cf-status-pill paused";
+                statusTextEl.textContent = "Paused";
+            }
             timeEl.textContent = formatTime(currentSession.remainingMs || 0);
-            widgetEl.title = "Coding Focus — Paused";
+            widgetEl.title = "Paused — Click to expand • Drag to move";
             return;
         }
 
         // Active state: derive from authoritative expiresAt timestamp
-        statusDotEl.classList.remove("paused");
-        timeEl.classList.remove("paused");
-        widgetEl.title = "Coding Focus — Drag to move";
+        statusDotEl.className = "cf-dot";
+        timeEl.className = "cf-time";
+        if (statusTextEl) {
+            statusTextEl.className = "cf-status-pill";
+            statusTextEl.textContent = "Active";
+        }
+        widgetEl.title = "Click to expand • Drag to move";
 
         const remainingMs = currentSession.expiresAt - Date.now();
         timeEl.textContent = formatTime(remainingMs);
@@ -410,6 +613,12 @@
     }
 
     function applySessionState(session) {
+        if (completedTimeout !== null) {
+            clearTimeout(completedTimeout);
+            completedTimeout = null;
+        }
+        isCompletedState = false;
+
         if (!session || session.active !== true) {
             currentSession = null;
             removeWidget();
@@ -426,9 +635,33 @@
     // ------------------------------------------
 
     chrome.runtime.onMessage.addListener((message) => {
-        if (message && message.action === "SESSION_UPDATED") {
-            applySessionState(message.session);
+        if (!message) {
+            return;
         }
+        if (message.action === "SESSION_UPDATED") {
+            applySessionState(message.session);
+            return;
+        }
+        if (message.action === "SESSION_COMPLETED") {
+            showCompletedState(message.session);
+            return;
+        }
+        if (message.action === "NAVIGATION_BLOCKED") {
+            const label = message.cooldown
+                ? `Stay on ${message.problemSlug}`
+                : `Locked to ${message.problemSlug}`;
+            showLockNotice(label);
+        }
+    });
+
+    window.addEventListener("popstate", () => {
+        checkRouteAndReport();
+        renderTick();
+    });
+
+    window.addEventListener("hashchange", () => {
+        checkRouteAndReport();
+        renderTick();
     });
 
     window.addEventListener("resize", () => {
@@ -450,10 +683,15 @@
             sendRuntimeMessage({ action: "GET_TIMER_POSITION" })
         ]);
 
-        if (posResp && posResp.success && posResp.position) {
-            savedPosition = posResp.position;
+        if (posResp && posResp.success) {
+            if (posResp.position) {
+                savedPosition = posResp.position;
+            }
+            if (typeof posResp.timerExpanded === "boolean") {
+                isExpanded = posResp.timerExpanded;
+            }
             if (widgetEl) {
-                applyPosition(savedPosition);
+                applyModeClass();
             }
         }
 

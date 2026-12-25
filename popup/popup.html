@@ -19,10 +19,110 @@
                 <h1>Coding Focus</h1>
                 <p>Stay focused. Solve more.</p>
             </div>
+            <button id="stats-toggle-btn" type="button" class="stats-toggle-btn" title="View local focus stats">
+                Stats
+            </button>
         </header>
 
         <!-- Error / Info Banner -->
         <div id="feedback-banner" class="feedback-banner hidden" role="alert"></div>
+
+        <!-- Local Analytics View -->
+        <section id="stats-section" class="card hidden">
+            <div class="section-heading">
+                <span class="section-label">LOCAL FOCUS STATS</span>
+                <span id="stats-streak-badge" class="streak-badge">0 day streak</span>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-tile">
+                    <span class="stat-value" id="stat-today">0m</span>
+                    <span class="stat-name">Today</span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-value" id="stat-week">0m</span>
+                    <span class="stat-name">7 Days</span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-value" id="stat-total">0m</span>
+                    <span class="stat-name">All Time</span>
+                </div>
+            </div>
+
+            <div class="stats-summary-row">
+                <div class="summary-chip">
+                    <span id="stat-completed" class="chip-num done">0</span>
+                    <span class="chip-label">Completed</span>
+                </div>
+                <div class="summary-chip">
+                    <span id="stat-interrupted" class="chip-num stopped">0</span>
+                    <span class="chip-label">Stopped</span>
+                </div>
+                <div class="summary-chip">
+                    <span id="stat-best-streak" class="chip-num">0d</span>
+                    <span class="chip-label">Best Streak</span>
+                </div>
+            </div>
+
+            <div class="recent-header">
+                <span class="section-label">RECENT SESSIONS</span>
+            </div>
+            <div id="recent-list" class="recent-list">
+                <p class="empty-stats">No completed sessions yet.</p>
+            </div>
+
+            <div class="stats-actions">
+                <button id="clear-stats-btn" type="button" class="stop-button">Clear Stats</button>
+                <button id="clear-stats-confirm-btn" type="button" class="stop-button hidden">Confirm Clear</button>
+                <button id="clear-stats-cancel-btn" type="button" class="secondary-button hidden">Cancel</button>
+            </div>
+            <p class="stats-privacy-note">Stored locally only. Paused time is never counted.</p>
+
+            <div class="change-key-divider"></div>
+
+            <button id="toggle-change-key-btn" type="button" class="secondary-button change-key-toggle">
+                Change Master Key
+            </button>
+
+            <form id="change-key-form" class="change-key-form hidden" autocomplete="off">
+                <p id="change-key-hint" class="card-description">
+                    Available only when no focus session is active.
+                </p>
+                <label class="field-label" for="current-key-input">Current master key</label>
+                <input
+                    id="current-key-input"
+                    type="password"
+                    class="text-input"
+                    placeholder="Enter current key"
+                    autocomplete="current-password"
+                    required
+                >
+                <label class="field-label" for="new-key-input">New master key (12+ chars)</label>
+                <input
+                    id="new-key-input"
+                    type="password"
+                    class="text-input"
+                    placeholder="At least 12 characters"
+                    minlength="12"
+                    autocomplete="new-password"
+                    required
+                >
+                <label class="field-label" for="new-key-confirm-input">Confirm new master key</label>
+                <input
+                    id="new-key-confirm-input"
+                    type="password"
+                    class="text-input"
+                    placeholder="Re-enter new key"
+                    minlength="12"
+                    autocomplete="new-password"
+                    required
+                >
+                <div class="auth-actions">
+                    <button id="change-key-submit-btn" type="submit" class="start-button">Update Key</button>
+                    <button id="change-key-cancel-btn" type="button" class="secondary-button">Cancel</button>
+                </div>
+            </form>
+        </section>
 
         <!-- First-Time Master Key Setup -->
         <section id="setup-section" class="card hidden">
@@ -99,7 +199,33 @@
                     <option value="45">45 minutes</option>
                     <option value="60">60 minutes</option>
                     <option value="90">90 minutes</option>
+                    <option value="custom">Custom duration...</option>
                 </select>
+
+                <div id="custom-duration-group" class="custom-duration hidden">
+                    <label class="field-label" for="custom-duration-input">Custom minutes (1–1440)</label>
+                    <input
+                        id="custom-duration-input"
+                        type="number"
+                        class="text-input"
+                        min="1"
+                        max="1440"
+                        step="any"
+                        value="30"
+                        placeholder="e.g. 1, 35, 180"
+                    >
+                </div>
+
+                <div class="prefs-list">
+                    <label class="pref-item">
+                        <input id="pref-notifications" type="checkbox" checked>
+                        <span>Completion notification</span>
+                    </label>
+                    <label class="pref-item">
+                        <input id="pref-break-reminder" type="checkbox">
+                        <span>5-min break reminder</span>
+                    </label>
+                </div>
             </section>
 
             <!-- Master Key Verification Panel (for Pause / Resume / Stop) -->
@@ -148,6 +274,7 @@
 
     </div>
 
+    <script src="../scripts/platforms.js"></script>
     <script src="popup.js"></script>
 
 </body>

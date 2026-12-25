@@ -15,75 +15,46 @@ const MASTER_KEY_MIN_LENGTH = 12;
 const MASTER_KEY_SALT_BYTES = 16;
 const MASTER_KEY_DERIVED_BITS = 256;
 
-// LeetCode slug format (lowercase alphanumeric segments separated by hyphens)
-const PROBLEM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const ALLOWED_LEETCODE_HOSTS = new Set(["leetcode.com", "www.leetcode.com"]);
-
 // ------------------------------------------
-// 1. URL & SLUG VALIDATION
+// 1. URL & SLUG VALIDATION (VIA platforms.js)
 // ------------------------------------------
 
-function isValidProblemSlug(slug) {
-    return typeof slug === "string" && PROBLEM_SLUG_PATTERN.test(slug);
+function isValidProblemSlug(slug, platform = "leetcode") {
+    return globalThis.CodingFocusPlatforms.isValidProblemSlug(platform, slug);
 }
 
 /**
- * Parse a URL string and return LeetCode problem metadata if supported.
- * Only accepts https://leetcode.com/problems/<slug>[/...]
- * and https://www.leetcode.com/problems/<slug>[/...].
+ * Parse a URL string and return supported platform problem metadata.
+ * Supports LeetCode, GeeksforGeeks Practice, and HackerRank Challenges.
  */
+function parseSupportedProblemUrl(urlString) {
+    return globalThis.CodingFocusPlatforms.getProblemIdentifier(urlString);
+}
+
+// Preserved alias for backwards compatibility with existing callers/tests
 function parseLeetCodeProblemUrl(urlString) {
-    if (typeof urlString !== "string") {
-        return null;
-    }
-
-    let url;
-    try {
-        url = new URL(urlString);
-    } catch {
-        return null;
-    }
-
-    if (url.protocol !== "https:") {
-        return null;
-    }
-
-    if (!ALLOWED_LEETCODE_HOSTS.has(url.hostname.toLowerCase())) {
-        return null;
-    }
-
-    const parts = url.pathname.split("/").filter(Boolean);
-    if (parts.length < 2 || parts[0].toLowerCase() !== "problems") {
-        return null;
-    }
-
-    const problemSlug = parts[1].toLowerCase();
-    if (!isValidProblemSlug(problemSlug)) {
-        return null;
-    }
-
-    return {
-        platform: "leetcode",
-        problemSlug: problemSlug
-    };
+    const parsed = parseSupportedProblemUrl(urlString);
+    return parsed && parsed.platform === "leetcode" ? parsed : null;
 }
 
 function isAllowedProblemUrl(urlString, session) {
-    if (
-        !session ||
-        session.active !== true ||
-        session.platform !== "leetcode" ||
-        !isValidProblemSlug(session.problemSlug)
-    ) {
+    return globalThis.CodingFocusPlatforms.isAllowedSubpage(urlString, session);
+}
+
+function getLockedProblemUrl(session) {
+    return globalThis.CodingFocusPlatforms.getLockedProblemUrl(session);
+}
+
+function isWebUrl(urlString) {
+    if (typeof urlString !== "string") {
         return false;
     }
-
-    const parsed = parseLeetCodeProblemUrl(urlString);
-    return (
-        parsed !== null &&
-        parsed.platform === session.platform &&
-        parsed.problemSlug === session.problemSlug
-    );
+    try {
+        const parsed = new URL(urlString);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+        return false;
+    }
 }
 
 // ------------------------------------------
@@ -91,26 +62,19 @@ function isAllowedProblemUrl(urlString, session) {
 // ------------------------------------------
 
 /**
- * Build dynamic DNR rules for the active LeetCode problem.
+ * Build dynamic DNR rules for the active coding problem on any supported platform.
  *
- * Uses an exact RE2 regexFilter instead of loose urlFilter/substring
- * matching so only https://leetcode.com or https://www.leetcode.com
- * with the exact problem slug (plus legitimate subpaths/query/hash)
- * is allowed. Only targets main_frame so page scripts, styles, images,
- * and API requests continue working normally.
+ * Uses an exact RE2 regexFilter from platforms.js instead of loose substring
+ * matching so only the exact problem slug (plus legitimate subpaths/query/hash)
+ * is allowed. Other HTTP/HTTPS main_frame requests redirect to the friendly
+ * extension blocked page. Subresources (scripts, styles, images, API requests)
+ * remain untouched.
  */
 function createNavigationRules(session) {
-    if (
-        !session ||
-        session.active !== true ||
-        session.platform !== "leetcode" ||
-        !isValidProblemSlug(session.problemSlug)
-    ) {
+    const allowedRegex = globalThis.CodingFocusPlatforms.getAllowRegex(session);
+    if (!allowedRegex) {
         return [];
     }
-
-    const allowedRegex =
-        `^https://(www\\.)?leetcode\\.com/problems/${session.problemSlug}([/?#]|$)`;
 
     return [
         {
@@ -129,9 +93,14 @@ function createNavigationRules(session) {
             id: NAVIGATION_BLOCK_RULE_ID,
             priority: 1,
             action: {
-                type: "block"
+                type: "redirect",
+                redirect: {
+                    extensionPath: "/blocked/blocked.html"
+                }
             },
             condition: {
+                regexFilter: "^https?://",
+                isUrlFilterCaseSensitive: false,
                 resourceTypes: ["main_frame"]
             }
         }
@@ -321,6 +290,58 @@ async function verifyMasterKey(passphrase) {
     }
 }
 
+/**
+ * Rotate the master key safely:
+ * - Only allowed when no active or paused focus session exists.
+ * - Requires verifying the current master key first.
+ * - Always generates a fresh random salt and PBKDF2-SHA256 verifier.
+ * - Never stores or logs either passphrase.
+ */
+async function changeMasterKey(currentPassphrase, newPassphrase) {
+    const existingSession = await getSession();
+    if (existingSession && existingSession.active === true) {
+        throw new Error("Stop your current focus session before changing the master key.");
+    }
+
+    const configured = await hasMasterKey();
+    if (!configured) {
+        throw new Error("No master key is configured yet.");
+    }
+
+    const validationError = validateMasterKeyPassphrase(newPassphrase);
+    if (validationError) {
+        throw new Error(validationError);
+    }
+
+    const isCurrentValid = await verifyMasterKey(currentPassphrase);
+    if (!isCurrentValid) {
+        throw new Error("Current master key is incorrect.");
+    }
+
+    if (currentPassphrase === newPassphrase) {
+        throw new Error("New master key must be different from the current key.");
+    }
+
+    const saltBytes = crypto.getRandomValues(new Uint8Array(MASTER_KEY_SALT_BYTES));
+    const verifierBytes = await deriveVerifier(
+        newPassphrase,
+        saltBytes,
+        MASTER_KEY_ITERATIONS
+    );
+
+    const record = {
+        algorithm: MASTER_KEY_ALGORITHM,
+        version: MASTER_KEY_VERSION,
+        iterations: MASTER_KEY_ITERATIONS,
+        salt: bytesToBase64(saltBytes),
+        verifier: bytesToBase64(verifierBytes),
+        createdAt: Date.now()
+    };
+
+    await saveMasterKeyRecord(record);
+    return true;
+}
+
 // ------------------------------------------
 // 4. MESSAGE SENDER & INPUT VALIDATION
 // ------------------------------------------
@@ -337,15 +358,52 @@ function isTrustedExtensionSender(sender) {
 }
 
 /**
- * Content-script senders must belong to this extension and originate from
- * a supported LeetCode problem URL.
+ * Extension pages (including tab-opened blocked/blocked.html) belong to
+ * this extension's own chrome-extension://<id>/ origin.
+ * Only used for read-only public session display.
  */
-function isLeetCodeProblemSender(sender) {
+function isExtensionPageSender(sender) {
+    if (!sender || sender.id !== chrome.runtime.id) {
+        return false;
+    }
+    if (typeof sender.url !== "string") {
+        return false;
+    }
+    const baseUrl =
+        chrome.runtime && typeof chrome.runtime.getURL === "function"
+            ? chrome.runtime.getURL("")
+            : `chrome-extension://${chrome.runtime.id}/`;
+    return sender.url.startsWith(baseUrl);
+}
+
+/**
+ * Content-script senders must belong to this extension and originate from
+ * a supported coding platform problem URL.
+ */
+function isSupportedProblemSender(sender) {
     if (!sender || sender.id !== chrome.runtime.id || !sender.tab) {
         return false;
     }
     const tabUrl = sender.url || sender.tab.url || "";
-    return parseLeetCodeProblemUrl(tabUrl) !== null;
+    return parseSupportedProblemUrl(tabUrl) !== null;
+}
+
+// Preserved alias
+const isLeetCodeProblemSender = isSupportedProblemSender;
+
+/**
+ * Used only for non-privileged route-change notifications where the
+ * content script may have already transitioned via History API to another
+ * route on the same tab. The service worker always re-reads the real tab URL.
+ */
+function isActiveTabSender(sender) {
+    return Boolean(
+        sender &&
+        sender.id === chrome.runtime.id &&
+        sender.tab &&
+        typeof sender.tab.id === "number" &&
+        sender.tab.id >= 0
+    );
 }
 
 function sanitizeTimerPosition(position) {

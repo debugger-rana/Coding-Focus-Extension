@@ -1,36 +1,69 @@
 {
   "manifest_version": 3,
   "name": "Coding Focus",
-  "version": "1.0.0",
-  "description": "A focused coding environment that locks the active LeetCode problem with a floating timer and master-key controls.",
+  "version": "2.0.0",
+  "description": "A focused coding environment that locks the active LeetCode, GeeksforGeeks, or HackerRank problem with a floating timer and master-key controls.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
   "permissions": [
     "storage",
     "tabs",
+    "webNavigation",
     "declarativeNetRequest",
     "alarms",
-    "scripting"
+    "scripting",
+    "notifications"
   ],
   "host_permissions": [
     "https://leetcode.com/*",
-    "https://www.leetcode.com/*"
+    "https://www.leetcode.com/*",
+    "https://geeksforgeeks.org/*",
+    "https://www.geeksforgeeks.org/*",
+    "https://practice.geeksforgeeks.org/*",
+    "https://hackerrank.com/*",
+    "https://www.hackerrank.com/*"
   ],
   "background": {
     "service_worker": "background/service-worker.js"
   },
   "action": {
     "default_title": "Coding Focus",
-    "default_popup": "popup/popup.html"
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
   },
   "content_scripts": [
     {
       "matches": [
         "https://leetcode.com/problems/*",
-        "https://www.leetcode.com/problems/*"
+        "https://www.leetcode.com/problems/*",
+        "https://geeksforgeeks.org/problems/*",
+        "https://www.geeksforgeeks.org/problems/*",
+        "https://practice.geeksforgeeks.org/problems/*",
+        "https://hackerrank.com/challenges/*",
+        "https://www.hackerrank.com/challenges/*"
       ],
       "js": [
+        "scripts/platforms.js",
         "content/floating-timer.js"
       ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "blocked/blocked.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }
