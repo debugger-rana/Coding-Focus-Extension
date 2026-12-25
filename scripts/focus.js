@@ -378,6 +378,8 @@ async function startFocusSession(duration) {
             durationMs: durationMs,
             expiresAt: expiresAt,
             remainingMs: null,
+            accumulatedFocusMs: 0,
+            activeSegmentStartedAt: now,
             pauseReason: null,
             completed: false
         };
@@ -457,7 +459,8 @@ async function pauseFocusSessionInternal(session, options = {}) {
         return session;
     }
 
-    const remainingMs = Math.max(0, session.expiresAt - Date.now());
+    const now = Date.now();
+    const remainingMs = Math.max(0, session.expiresAt - now);
     if (remainingMs <= 0) {
         await stopFocusSessionInternal(session, { outcome: "completed" });
         throw new Error("Focus session has already expired and was stopped.");
@@ -468,6 +471,8 @@ async function pauseFocusSessionInternal(session, options = {}) {
         status: "paused",
         expiresAt: null,
         remainingMs: remainingMs,
+        accumulatedFocusMs: calculateFocusedMs(session, now),
+        activeSegmentStartedAt: null,
         pauseReason: reason
     };
 
@@ -508,12 +513,14 @@ async function resumeFocusSession() {
             throw new Error("No remaining time left. Focus session ended.");
         }
 
-        const expiresAt = Date.now() + remainingMs;
+        const resumeNow = Date.now();
+        const expiresAt = resumeNow + remainingMs;
         const resumedSession = {
             ...session,
             status: "active",
             expiresAt: expiresAt,
             remainingMs: null,
+            activeSegmentStartedAt: resumeNow,
             pauseReason: null
         };
 
@@ -582,6 +589,14 @@ async function stopFocusSessionInternal(existingSession, options = {}) {
 
     if (session && typeof session.windowId === "number") {
         await safelyRestoreWindowState(session.windowId, session.originalWindowState);
+    }
+
+    if (session && (outcome === "completed" || outcome === "interrupted")) {
+        try {
+            await recordSessionOutcome(session, outcome, Date.now());
+        } catch (error) {
+            console.error("Could not record session analytics:", error);
+        }
     }
 
     try {

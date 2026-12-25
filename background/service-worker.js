@@ -1,5 +1,6 @@
 importScripts("../scripts/platforms.js");
 importScripts("../scripts/storage.js");
+importScripts("../scripts/analytics.js");
 importScripts("../scripts/security.js");
 importScripts("../scripts/focus.js");
 
@@ -283,6 +284,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         savePreferences(message.preferences)
             .then((preferences) => {
                 sendResponse({ success: true, preferences: preferences });
+            })
+            .catch((error) => {
+                sendResponse({ success: false, error: error.message });
+            });
+        return true;
+    }
+
+    if (action === "GET_ANALYTICS") {
+        getAnalyticsHistory()
+            .then((history) => {
+                sendResponse({
+                    success: true,
+                    summary: computeAnalyticsSummary(history)
+                });
+            })
+            .catch((error) => {
+                sendResponse({ success: false, error: error.message });
+            });
+        return true;
+    }
+
+    if (action === "CLEAR_ANALYTICS") {
+        clearAnalyticsHistory()
+            .then(() => {
+                sendResponse({
+                    success: true,
+                    summary: computeAnalyticsSummary([])
+                });
             })
             .catch((error) => {
                 sendResponse({ success: false, error: error.message });

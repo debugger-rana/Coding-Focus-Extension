@@ -30,6 +30,7 @@ Create a passcode once; pausing, resuming, or stopping early always asks for it.
 - **Spots your problem automatically:** Open any problem on **LeetCode**, **GeeksforGeeks Practice**, or **HackerRank**, click the **CF** icon in Chrome, and it detects the platform and problem automatically.
 - **Pick a focus block:** Choose **25, 45, 60, or 90 minutes**, or enter any **custom duration from 1 to 1440 minutes (24 hours)**, including decimals like `1.5`.
 - **Completion notification & optional break reminder:** Get a friendly notification when time runs out, and optionally turn on a **5-minute break reminder**.
+- **Lightweight local stats:** Click **Stats** in the popup to see your **Today / 7-Day / All-Time** focus time, completed vs. stopped sessions, streak, and last 5 sessions—stored 100% locally (capped at the latest 200 sessions, ~32 KB max on disk), never counting paused time, with a **Clear Stats** button.
 - **Keeps you on that problem:** Blocks normal navigation to other websites (showing a friendly **"Stay Focused"** page with a button back to your problem) and automatically pulls you back if you click another problem or use Back/Forward mid-session. Legitimate tabs on the same problem (like **Description**, **Submissions**, and **Leaderboard**) keep working.
 - **Switches to fullscreen:** Helps clear away tab clutter so your eyes stay on the problem.
 - **Tiny movable countdown:** A small clock (`24:38`) sits on the page. Drag it to any corner—it stays visible even if you resize your window. Click it (without dragging) to toggle between compact and expanded views, and watch it flash green when your session completes.
@@ -116,6 +117,7 @@ coding-focus-extension/
 │   └── popup.js                  # Popup buttons, forms & live countdown
 ├── scripts/
 │   ├── platforms.js              # Shared adapter for LeetCode, GeeksforGeeks & HackerRank
+│   ├── analytics.js              # Local focus stats, streaks & capped history (no paused time)
 │   ├── storage.js                # Safe local storage helpers (trusted pages only)
 │   ├── security.js               # URL rules, website blocker & Master Key hashing
 │   └── focus.js                  # Start / Pause / Resume / Stop / Recovery logic

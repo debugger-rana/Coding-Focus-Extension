@@ -717,11 +717,122 @@ test("Stage 4 custom durations, preferences, notifications, break reminder, and 
     assert.ok(!env.alarms.has("focus-break-reminder"));
 });
 
+test("Stage 5 analytics excludes paused time, caps late wake-up, deduplicates, and computes streaks", async () => {
+    const env = createMockEnv();
+    await flush();
+    const pass = "Stage-Five-Strong-Key-99";
+    await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: pass }, env.trustedSender);
+
+    // Content script & blocked.html strictly blocked from analytics
+    assert.equal((await env.sendMsg({ action: "GET_ANALYTICS" }, env.leetcodeSender)).success, false);
+    assert.equal((await env.sendMsg({ action: "CLEAR_ANALYTICS" }, env.leetcodeSender)).success, false);
+    assert.equal((await env.sendMsg({ action: "GET_ANALYTICS" }, env.blockedPageSender)).success, false);
+
+    // Active 10m -> paused 30m -> resumed 15m -> late wake-up 2h after expiry => MUST record 25m only!
+    const t0 = new Date(2026, 11, 25, 10, 0, 0, 0).getTime();
+    const session = {
+        schemaVersion: 2,
+        sessionId: "analytics-pause-test",
+        active: true,
+        status: "active",
+        platform: "leetcode",
+        problemSlug: "two-sum",
+        durationMs: 25 * 60 * 1000,
+        startedAt: t0,
+        expiresAt: t0 + 25 * 60 * 1000,
+        accumulatedFocusMs: 0,
+        activeSegmentStartedAt: t0
+    };
+    // Simulate pause after 10 min
+    const pauseAt = t0 + 10 * 60 * 1000;
+    const paused = {
+        ...session,
+        status: "paused",
+        expiresAt: null,
+        remainingMs: 15 * 60 * 1000,
+        accumulatedFocusMs: env.context.calculateFocusedMs(session, pauseAt),
+        activeSegmentStartedAt: null
+    };
+    assert.equal(paused.accumulatedFocusMs, 10 * 60 * 1000);
+
+    // Simulate resume 30 min later, then expiry wake-up 2 hours past expiresAt
+    const resumeAt = pauseAt + 30 * 60 * 1000;
+    const resumed = {
+        ...paused,
+        status: "active",
+        activeSegmentStartedAt: resumeAt,
+        expiresAt: resumeAt + 15 * 60 * 1000
+    };
+    const lateWakeAt = resumed.expiresAt + 2 * 60 * 60 * 1000;
+    assert.equal(env.context.calculateFocusedMs(resumed, lateWakeAt), 25 * 60 * 1000);
+
+    // Record once, then verify duplicate sessionId is ignored
+    await env.context.recordSessionOutcome(resumed, "completed", lateWakeAt);
+    await env.context.recordSessionOutcome(resumed, "completed", lateWakeAt);
+    assert.equal(env.storageData.analyticsHistory.length, 1);
+
+    // Corrupted outcome must NOT be recorded
+    await env.context.recordSessionOutcome({ sessionId: "bad-1", platform: "leetcode", problemSlug: "x" }, "corrupted", lateWakeAt);
+    assert.equal(env.storageData.analyticsHistory.length, 1);
+
+    // Record yesterday completed, 2 days ago completed, 4 days ago completed, today interrupted
+    const dToday = env.context.getLocalDateKey(t0);
+    const dYesterday = env.context.addLocalDays(dToday, -1);
+    const dTwoAgo = env.context.addLocalDays(dToday, -2);
+    const dFourAgo = env.context.addLocalDays(dToday, -4);
+    const dTenAgo = env.context.addLocalDays(dToday, -10);
+
+    const history = [
+        { sessionId: "s-today-done", platform: "leetcode", problemSlug: "two-sum", outcome: "completed", focusedMs: 25 * 60000, endedAt: t0, localDateKey: dToday },
+        { sessionId: "s-today-stop", platform: "hackerrank", problemSlug: "simple-array-sum", outcome: "interrupted", focusedMs: 10 * 60000, endedAt: t0, localDateKey: dToday },
+        { sessionId: "s-yest", platform: "geeksforgeeks", problemSlug: "kadanes", outcome: "completed", focusedMs: 20 * 60000, endedAt: t0, localDateKey: dYesterday },
+        { sessionId: "s-two", platform: "leetcode", problemSlug: "3sum", outcome: "completed", focusedMs: 30 * 60000, endedAt: t0, localDateKey: dTwoAgo },
+        { sessionId: "s-four", platform: "leetcode", problemSlug: "lru-cache", outcome: "completed", focusedMs: 40 * 60000, endedAt: t0, localDateKey: dFourAgo },
+        { sessionId: "s-ten", platform: "leetcode", problemSlug: "old-prob", outcome: "completed", focusedMs: 50 * 60000, endedAt: t0, localDateKey: dTenAgo }
+    ];
+
+    const summary = normalize(env.context.computeAnalyticsSummary(history, t0));
+    assert.equal(summary.todayFocusMs, 35 * 60000);
+    assert.equal(summary.weekFocusMs, 125 * 60000);
+    assert.equal(summary.totalFocusMs, 175 * 60000);
+    assert.equal(summary.completedCount, 5);
+    assert.equal(summary.interruptedCount, 1);
+    assert.equal(summary.currentStreakDays, 3); // today + yesterday + 2 days ago
+    assert.equal(summary.bestStreakDays, 3);
+    assert.equal(summary.recentSessions.length, 5);
+
+    // Rolling cap of 200 entries enforced
+    const many = Array.from({ length: 205 }, (_, i) => ({
+        sessionId: `cap-${i}`,
+        platform: "leetcode",
+        problemSlug: "two-sum",
+        outcome: "completed",
+        focusedMs: 60000,
+        endedAt: t0,
+        localDateKey: dToday
+    }));
+    await env.context.saveAnalyticsHistory(many);
+    await env.context.recordSessionOutcome(
+        { sessionId: "cap-new", platform: "leetcode", problemSlug: "two-sum", status: "paused", durationMs: 60000, accumulatedFocusMs: 60000 },
+        "completed",
+        t0
+    );
+    assert.equal(env.storageData.analyticsHistory.length, 200);
+    assert.equal(env.storageData.analyticsHistory[0].sessionId, "cap-new");
+
+    // Clear Stats via trusted message clears storage completely
+    const clearRes = await env.sendMsg({ action: "CLEAR_ANALYTICS" }, env.trustedSender);
+    assert.equal(clearRes.success, true);
+    assert.equal(clearRes.summary.totalFocusMs, 0);
+    assert.equal(env.storageData.analyticsHistory, undefined);
+});
+
 test("Static security check across all extension JS files", () => {
     const files = [
         "background/service-worker.js",
         "scripts/platforms.js",
         "scripts/storage.js",
+        "scripts/analytics.js",
         "scripts/security.js",
         "scripts/focus.js",
         "content/floating-timer.js",

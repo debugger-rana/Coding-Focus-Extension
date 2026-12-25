@@ -49,6 +49,11 @@ body {
     flex-shrink: 0;
 }
 
+.brand {
+    flex: 1;
+    min-width: 0;
+}
+
 .brand h1 {
     font-size: 18px;
     font-weight: 700;
@@ -59,6 +64,29 @@ body {
     font-size: 11px;
     color: #94a3b8;
     margin-top: 2px;
+}
+
+.stats-toggle-btn {
+    width: auto;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    background-color: #1e293b;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    border-radius: 7px;
+    flex-shrink: 0;
+}
+
+.stats-toggle-btn:hover:not(:disabled) {
+    background-color: #334155;
+    color: #f8fafc;
+}
+
+.stats-toggle-btn.active {
+    background-color: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
 }
 
 
@@ -390,6 +418,175 @@ button {
 button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+}
+
+
+/* ========================================
+   LOCAL ANALYTICS STATS VIEW
+======================================== */
+
+.streak-badge {
+    font-size: 10px;
+    font-weight: 700;
+    color: #fde68a;
+    background-color: #451a03;
+    border: 1px solid #92400e;
+    border-radius: 999px;
+    padding: 2px 8px;
+}
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.stat-tile {
+    background-color: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 9px 6px;
+    text-align: center;
+}
+
+.stat-value {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: #60a5fa;
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-name {
+    display: block;
+    font-size: 9.5px;
+    color: #94a3b8;
+    margin-top: 2px;
+}
+
+.stats-summary-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.summary-chip {
+    background-color: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 7px 4px;
+    text-align: center;
+}
+
+.chip-num {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    color: #e2e8f0;
+    font-variant-numeric: tabular-nums;
+}
+
+.chip-num.done {
+    color: #4ade80;
+}
+
+.chip-num.stopped {
+    color: #fca5a5;
+}
+
+.chip-label {
+    display: block;
+    font-size: 9px;
+    color: #94a3b8;
+    margin-top: 1px;
+}
+
+.recent-header {
+    margin-bottom: 7px;
+}
+
+.recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.recent-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background-color: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 7px;
+    padding: 7px 9px;
+}
+
+.recent-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.recent-slug {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #f1f5f9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.recent-meta {
+    display: block;
+    font-size: 9.5px;
+    color: #94a3b8;
+    margin-top: 1px;
+}
+
+.recent-outcome {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+    flex-shrink: 0;
+}
+
+.recent-outcome.completed {
+    color: #86efac;
+    background-color: #052e16;
+    border: 1px solid #166534;
+}
+
+.recent-outcome.interrupted {
+    color: #fecaca;
+    background-color: #450a0a;
+    border: 1px solid #991b1b;
+}
+
+.empty-stats {
+    font-size: 11.5px;
+    color: #94a3b8;
+    text-align: center;
+    padding: 10px 6px;
+    background-color: #0f172a;
+    border: 1px dashed #334155;
+    border-radius: 7px;
+}
+
+.stats-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.stats-privacy-note {
+    font-size: 9.5px;
+    color: #64748b;
+    text-align: center;
+    margin-top: 8px;
 }
 
 

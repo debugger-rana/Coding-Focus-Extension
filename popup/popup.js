@@ -3,6 +3,19 @@
 // ==========================================
 
 const feedbackBanner = document.getElementById("feedback-banner");
+const statsToggleBtn = document.getElementById("stats-toggle-btn");
+const statsSection = document.getElementById("stats-section");
+const statsStreakBadge = document.getElementById("stats-streak-badge");
+const statToday = document.getElementById("stat-today");
+const statWeek = document.getElementById("stat-week");
+const statTotal = document.getElementById("stat-total");
+const statCompleted = document.getElementById("stat-completed");
+const statInterrupted = document.getElementById("stat-interrupted");
+const statBestStreak = document.getElementById("stat-best-streak");
+const recentList = document.getElementById("recent-list");
+const clearStatsBtn = document.getElementById("clear-stats-btn");
+const clearStatsConfirmBtn = document.getElementById("clear-stats-confirm-btn");
+const clearStatsCancelBtn = document.getElementById("clear-stats-cancel-btn");
 
 const setupSection = document.getElementById("setup-section");
 const setupForm = document.getElementById("setup-form");
@@ -49,6 +62,7 @@ let expiryPollTimeout = null;
 let pendingProtectedAction = null; // "PAUSE_FOCUS" | "RESUME_FOCUS" | "STOP_FOCUS"
 let currentDetectedProblem = null;
 let masterKeyConfigured = false;
+let showingStats = false;
 
 // ==========================================
 // 3. HELPERS
@@ -174,6 +188,20 @@ function formatProblemLabel(problemOrSession) {
 
 function updatePopup(session) {
     closeAuthPanel();
+
+    if (showingStats) {
+        setupSection.classList.add("hidden");
+        mainSection.classList.add("hidden");
+        statsSection.classList.remove("hidden");
+        statsToggleBtn.textContent = "Back";
+        statsToggleBtn.classList.add("active");
+        stopCountdown();
+        return;
+    }
+
+    statsSection.classList.add("hidden");
+    statsToggleBtn.textContent = "Stats";
+    statsToggleBtn.classList.remove("active");
 
     if (!masterKeyConfigured) {
         setupSection.classList.remove("hidden");
@@ -410,6 +438,121 @@ authForm.addEventListener("submit", async (event) => {
     }
 
     updatePopup(response.session);
+});
+
+function formatFocusDuration(ms) {
+    const totalMinutes = Math.floor(Math.max(0, Number(ms) || 0) / 60000);
+    if (totalMinutes < 60) {
+        return `${totalMinutes}m`;
+    }
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+}
+
+function resetClearStatsConfirm() {
+    clearStatsBtn.classList.remove("hidden");
+    clearStatsConfirmBtn.classList.add("hidden");
+    clearStatsCancelBtn.classList.add("hidden");
+}
+
+function renderAnalytics(summary) {
+    const data = summary || {};
+    const streak = Number(data.currentStreakDays) || 0;
+    statsStreakBadge.textContent = `${streak} day streak`;
+    statToday.textContent = formatFocusDuration(data.todayFocusMs);
+    statWeek.textContent = formatFocusDuration(data.weekFocusMs);
+    statTotal.textContent = formatFocusDuration(data.totalFocusMs);
+    statCompleted.textContent = String(Number(data.completedCount) || 0);
+    statInterrupted.textContent = String(Number(data.interruptedCount) || 0);
+    statBestStreak.textContent = `${Number(data.bestStreakDays) || 0}d`;
+
+    recentList.replaceChildren();
+    const recent = Array.isArray(data.recentSessions) ? data.recentSessions : [];
+    if (recent.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "empty-stats";
+        empty.textContent = "No recorded sessions yet.";
+        recentList.appendChild(empty);
+        clearStatsBtn.disabled = true;
+        return;
+    }
+
+    clearStatsBtn.disabled = false;
+    for (const item of recent) {
+        const row = document.createElement("div");
+        row.className = "recent-item";
+
+        const main = document.createElement("div");
+        main.className = "recent-main";
+
+        const slug = document.createElement("span");
+        slug.className = "recent-slug";
+        slug.textContent = formatProblemLabel(item) || item.problemSlug || "Problem";
+
+        const meta = document.createElement("span");
+        meta.className = "recent-meta";
+        const mins = Math.max(0, Math.round((Number(item.focusedMs) || 0) / 60000));
+        meta.textContent = `${mins} min • ${item.localDateKey || ""}`;
+
+        main.appendChild(slug);
+        main.appendChild(meta);
+
+        const badge = document.createElement("span");
+        const isDone = item.outcome === "completed";
+        badge.className = `recent-outcome ${isDone ? "completed" : "interrupted"}`;
+        badge.textContent = isDone ? "Done" : "Stopped";
+
+        row.appendChild(main);
+        row.appendChild(badge);
+        recentList.appendChild(row);
+    }
+}
+
+async function loadAnalytics() {
+    const response = await sendMessage({ action: "GET_ANALYTICS" });
+    if (!response.success) {
+        showFeedback(response.error || "Could not load focus stats.");
+        return;
+    }
+    renderAnalytics(response.summary);
+}
+
+statsToggleBtn.addEventListener("click", async () => {
+    showFeedback("");
+    resetClearStatsConfirm();
+    showingStats = !showingStats;
+    if (showingStats) {
+        updatePopup(null);
+        await loadAnalytics();
+    } else {
+        await refreshState();
+    }
+});
+
+clearStatsBtn.addEventListener("click", () => {
+    clearStatsBtn.classList.add("hidden");
+    clearStatsConfirmBtn.classList.remove("hidden");
+    clearStatsCancelBtn.classList.remove("hidden");
+});
+
+clearStatsCancelBtn.addEventListener("click", () => {
+    resetClearStatsConfirm();
+});
+
+clearStatsConfirmBtn.addEventListener("click", async () => {
+    showFeedback("");
+    clearStatsConfirmBtn.disabled = true;
+    const response = await sendMessage({ action: "CLEAR_ANALYTICS" });
+    clearStatsConfirmBtn.disabled = false;
+    resetClearStatsConfirm();
+
+    if (!response.success) {
+        showFeedback(response.error || "Could not clear focus stats.");
+        return;
+    }
+    renderAnalytics(response.summary);
+    showFeedback("Local focus stats cleared.", "success");
 });
 
 // Keep popup in sync if session changes or expires while popup is open

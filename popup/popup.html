@@ -19,10 +19,65 @@
                 <h1>Coding Focus</h1>
                 <p>Stay focused. Solve more.</p>
             </div>
+            <button id="stats-toggle-btn" type="button" class="stats-toggle-btn" title="View local focus stats">
+                Stats
+            </button>
         </header>
 
         <!-- Error / Info Banner -->
         <div id="feedback-banner" class="feedback-banner hidden" role="alert"></div>
+
+        <!-- Local Analytics View -->
+        <section id="stats-section" class="card hidden">
+            <div class="section-heading">
+                <span class="section-label">LOCAL FOCUS STATS</span>
+                <span id="stats-streak-badge" class="streak-badge">0 day streak</span>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-tile">
+                    <span class="stat-value" id="stat-today">0m</span>
+                    <span class="stat-name">Today</span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-value" id="stat-week">0m</span>
+                    <span class="stat-name">7 Days</span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-value" id="stat-total">0m</span>
+                    <span class="stat-name">All Time</span>
+                </div>
+            </div>
+
+            <div class="stats-summary-row">
+                <div class="summary-chip">
+                    <span id="stat-completed" class="chip-num done">0</span>
+                    <span class="chip-label">Completed</span>
+                </div>
+                <div class="summary-chip">
+                    <span id="stat-interrupted" class="chip-num stopped">0</span>
+                    <span class="chip-label">Stopped</span>
+                </div>
+                <div class="summary-chip">
+                    <span id="stat-best-streak" class="chip-num">0d</span>
+                    <span class="chip-label">Best Streak</span>
+                </div>
+            </div>
+
+            <div class="recent-header">
+                <span class="section-label">RECENT SESSIONS</span>
+            </div>
+            <div id="recent-list" class="recent-list">
+                <p class="empty-stats">No completed sessions yet.</p>
+            </div>
+
+            <div class="stats-actions">
+                <button id="clear-stats-btn" type="button" class="stop-button">Clear Stats</button>
+                <button id="clear-stats-confirm-btn" type="button" class="stop-button hidden">Confirm Clear</button>
+                <button id="clear-stats-cancel-btn" type="button" class="secondary-button hidden">Cancel</button>
+            </div>
+            <p class="stats-privacy-note">Stored locally only. Paused time is never counted.</p>
+        </section>
 
         <!-- First-Time Master Key Setup -->
         <section id="setup-section" class="card hidden">

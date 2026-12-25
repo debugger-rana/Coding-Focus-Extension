@@ -6,7 +6,8 @@ const STORAGE_KEYS = {
     SESSION: "session",
     MASTER_KEY: "masterKey",
     TIMER_POSITION: "timerPosition",
-    PREFERENCES: "preferences"
+    PREFERENCES: "preferences",
+    ANALYTICS_HISTORY: "analyticsHistory"
 };
 
 const DEFAULT_PREFERENCES = {
@@ -77,6 +78,19 @@ function migrateSessionSchema(rawSession) {
 
     if (upgraded.completed === undefined) {
         upgraded.completed = false;
+        migrated = true;
+    }
+
+    if (!Number.isFinite(upgraded.accumulatedFocusMs)) {
+        upgraded.accumulatedFocusMs = 0;
+        migrated = true;
+    }
+
+    if (upgraded.activeSegmentStartedAt === undefined) {
+        upgraded.activeSegmentStartedAt =
+            upgraded.status === "active" && Number.isFinite(upgraded.startedAt)
+                ? upgraded.startedAt
+                : null;
         migrated = true;
     }
 
@@ -174,4 +188,25 @@ async function savePreferences(patch) {
         [STORAGE_KEYS.PREFERENCES]: updated
     });
     return updated;
+}
+
+// ------------------------------------------
+// LOCAL ANALYTICS HISTORY STORAGE
+// ------------------------------------------
+
+async function getAnalyticsHistory() {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.ANALYTICS_HISTORY);
+    return Array.isArray(result[STORAGE_KEYS.ANALYTICS_HISTORY])
+        ? result[STORAGE_KEYS.ANALYTICS_HISTORY]
+        : [];
+}
+
+async function saveAnalyticsHistory(records) {
+    await chrome.storage.local.set({
+        [STORAGE_KEYS.ANALYTICS_HISTORY]: Array.isArray(records) ? records : []
+    });
+}
+
+async function clearAnalyticsHistory() {
+    await chrome.storage.local.remove(STORAGE_KEYS.ANALYTICS_HISTORY);
 }
