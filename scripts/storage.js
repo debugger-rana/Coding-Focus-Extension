@@ -5,7 +5,14 @@
 const STORAGE_KEYS = {
     SESSION: "session",
     MASTER_KEY: "masterKey",
-    TIMER_POSITION: "timerPosition"
+    TIMER_POSITION: "timerPosition",
+    PREFERENCES: "preferences"
+};
+
+const DEFAULT_PREFERENCES = {
+    notificationsEnabled: true,
+    breakReminderEnabled: false,
+    timerExpanded: false
 };
 
 /**
@@ -120,4 +127,51 @@ async function saveTimerPosition(position) {
 async function getTimerPosition() {
     const result = await chrome.storage.local.get(STORAGE_KEYS.TIMER_POSITION);
     return result[STORAGE_KEYS.TIMER_POSITION] || null;
+}
+
+// ------------------------------------------
+// USER PREFERENCES STORAGE
+// ------------------------------------------
+
+function sanitizePreferences(raw) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    return {
+        notificationsEnabled:
+            typeof source.notificationsEnabled === "boolean"
+                ? source.notificationsEnabled
+                : DEFAULT_PREFERENCES.notificationsEnabled,
+        breakReminderEnabled:
+            typeof source.breakReminderEnabled === "boolean"
+                ? source.breakReminderEnabled
+                : DEFAULT_PREFERENCES.breakReminderEnabled,
+        timerExpanded:
+            typeof source.timerExpanded === "boolean"
+                ? source.timerExpanded
+                : DEFAULT_PREFERENCES.timerExpanded
+    };
+}
+
+async function getPreferences() {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.PREFERENCES);
+    return sanitizePreferences(result[STORAGE_KEYS.PREFERENCES]);
+}
+
+async function savePreferences(patch) {
+    const current = await getPreferences();
+    const updated = { ...current };
+    if (patch && typeof patch === "object") {
+        if (typeof patch.notificationsEnabled === "boolean") {
+            updated.notificationsEnabled = patch.notificationsEnabled;
+        }
+        if (typeof patch.breakReminderEnabled === "boolean") {
+            updated.breakReminderEnabled = patch.breakReminderEnabled;
+        }
+        if (typeof patch.timerExpanded === "boolean") {
+            updated.timerExpanded = patch.timerExpanded;
+        }
+    }
+    await chrome.storage.local.set({
+        [STORAGE_KEYS.PREFERENCES]: updated
+    });
+    return updated;
 }

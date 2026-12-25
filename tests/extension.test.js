@@ -15,6 +15,7 @@ function createMockEnv(initialOptions = {}) {
     const sentTabMessages = [];
     const tabUpdates = [];
     const injectedScripts = [];
+    const notifications = [];
     const listeners = {
         onInstalled: [],
         onStartup: [],
@@ -150,6 +151,12 @@ function createMockEnv(initialOptions = {}) {
             executeScript: async (details) => {
                 injectedScripts.push(details);
             }
+        },
+        notifications: {
+            create: async (id, options) => {
+                notifications.push({ id, options: structuredClone(options) });
+                return id;
+            }
         }
     };
 
@@ -209,6 +216,7 @@ function createMockEnv(initialOptions = {}) {
         sentTabMessages,
         tabUpdates,
         injectedScripts,
+        notifications,
         listeners,
         hooks,
         sendMsg,
@@ -232,8 +240,11 @@ const normalize = (v) => JSON.parse(JSON.stringify(v));
 test("Manifest MV3 permissions and referenced files are valid", () => {
     const m = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
     assert.equal(m.manifest_version, 3);
-    for (const p of ["storage", "tabs", "webNavigation", "declarativeNetRequest", "alarms", "scripting"]) {
+    for (const p of ["storage", "tabs", "webNavigation", "declarativeNetRequest", "alarms", "scripting", "notifications"]) {
         assert.ok(m.permissions.includes(p), `Missing permission: ${p}`);
+    }
+    for (const sz of ["16", "48", "128"]) {
+        assert.ok(m.icons && m.icons[sz] && fs.existsSync(path.join(ROOT, m.icons[sz])), `Missing icon ${sz}`);
     }
     for (const host of [
         "https://leetcode.com/*",
@@ -632,6 +643,78 @@ test("Stage 3 full session lifecycle on GeeksforGeeks and HackerRank (cross-plat
     assert.equal(paused.action, "paused");
     assert.equal(paused.reason, "tab_closed");
     assert.ok(!env.dynamicRules.has(1001) && !env.alarms.has("focus-session-expiry"));
+});
+
+test("Stage 4 custom durations, preferences, notifications, break reminder, and completed event", async () => {
+    const env = createMockEnv();
+    await flush();
+    const pass = "Stage-Four-Strong-Key-99";
+    await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: pass }, env.trustedSender);
+
+    // Invalid custom durations rejected (0, negative, >24h, NaN, Infinity, non-number)
+    for (const bad of [0, -10, 1441, Infinity, NaN, "30", null]) {
+        const res = await env.sendMsg({ action: "START_FOCUS", duration: bad }, env.trustedSender);
+        assert.equal(res.success, false, `Should reject duration: ${bad}`);
+    }
+
+    // Valid decimal & long custom durations accepted (e.g. 1.5 min and 300 min)
+    const decStart = await env.sendMsg({ action: "START_FOCUS", duration: 1.5 }, env.trustedSender);
+    assert.equal(decStart.success, true);
+    assert.equal(decStart.session.durationMs, 90000);
+    await env.sendMsg({ action: "STOP_FOCUS", passphrase: pass }, env.trustedSender);
+
+    const longStart = await env.sendMsg({ action: "START_FOCUS", duration: 300 }, env.trustedSender);
+    assert.equal(longStart.success, true);
+    assert.equal(longStart.session.durationMs, 300 * 60 * 1000);
+    await env.sendMsg({ action: "STOP_FOCUS", passphrase: pass }, env.trustedSender);
+
+    // Enable break reminder & notifications
+    const prefRes = await env.sendMsg({
+        action: "SAVE_PREFERENCES",
+        preferences: { notificationsEnabled: true, breakReminderEnabled: true }
+    }, env.trustedSender);
+    assert.equal(prefRes.success, true);
+    assert.equal(prefRes.preferences.notificationsEnabled, true);
+    assert.equal(prefRes.preferences.breakReminderEnabled, true);
+
+    // Content script can toggle timer expanded mode (boolean only)
+    assert.equal((await env.sendMsg({ action: "SAVE_TIMER_EXPANDED", expanded: "yes" }, env.leetcodeSender)).success, false);
+    const expRes = await env.sendMsg({ action: "SAVE_TIMER_EXPANDED", expanded: true }, env.leetcodeSender);
+    assert.equal(expRes.success, true);
+    assert.equal(expRes.timerExpanded, true);
+    const posRes = await env.sendMsg({ action: "GET_TIMER_POSITION" }, env.leetcodeSender);
+    assert.equal(posRes.timerExpanded, true);
+
+    // Start valid custom 1-minute session
+    const s1 = await env.sendMsg({ action: "START_FOCUS", duration: 1 }, env.trustedSender);
+    assert.equal(s1.success, true);
+    assert.equal(s1.session.durationMs, 60000);
+
+    // Manual stop must NOT send completion notification or break reminder
+    await env.sendMsg({ action: "STOP_FOCUS", passphrase: pass }, env.trustedSender);
+    assert.equal(env.notifications.length, 0);
+    assert.ok(!env.alarms.has("focus-break-reminder"));
+
+    // Start valid custom 35-minute session and let alarm expire naturally
+    const s2 = await env.sendMsg({ action: "START_FOCUS", duration: 35 }, env.trustedSender);
+    assert.equal(s2.success, true);
+    env.storageData.session.expiresAt = Date.now() - 500;
+    await env.context.handleSessionAlarm({ name: "focus-session-expiry" });
+
+    assert.equal(env.storageData.session, undefined);
+    assert.equal(env.notifications.length, 1);
+    assert.equal(env.notifications[0].options.title, "Focus session complete!");
+    assert.ok(env.sentTabMessages.some((m) => m.msg.action === "SESSION_COMPLETED"));
+    assert.ok(env.alarms.has("focus-break-reminder"));
+
+    // Break reminder alarm fires notification
+    await env.context.handleSessionAlarm({ name: "focus-break-reminder" });
+    assert.equal(env.notifications.length, 2);
+    assert.equal(env.notifications[1].options.title, "Break is over");
+
+    // Starting a fresh session clears leftover break reminder
+    await env.sendMsg({ action: "START_FOCUS", duration: 25 }, env.trustedSender);
+    assert.ok(!env.alarms.has("focus-break-reminder"));
 });
 
 test("Static security check across all extension JS files", () => {

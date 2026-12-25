@@ -99,7 +99,33 @@
                     <option value="45">45 minutes</option>
                     <option value="60">60 minutes</option>
                     <option value="90">90 minutes</option>
+                    <option value="custom">Custom duration...</option>
                 </select>
+
+                <div id="custom-duration-group" class="custom-duration hidden">
+                    <label class="field-label" for="custom-duration-input">Custom minutes (1–1440)</label>
+                    <input
+                        id="custom-duration-input"
+                        type="number"
+                        class="text-input"
+                        min="1"
+                        max="1440"
+                        step="any"
+                        value="30"
+                        placeholder="e.g. 1, 35, 180"
+                    >
+                </div>
+
+                <div class="prefs-list">
+                    <label class="pref-item">
+                        <input id="pref-notifications" type="checkbox" checked>
+                        <span>Completion notification</span>
+                    </label>
+                    <label class="pref-item">
+                        <input id="pref-break-reminder" type="checkbox">
+                        <span>5-min break reminder</span>
+                    </label>
+                </div>
             </section>
 
             <!-- Master Key Verification Panel (for Pause / Resume / Stop) -->

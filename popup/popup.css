@@ -294,6 +294,39 @@ body {
     border-color: #3b82f6;
 }
 
+.custom-duration {
+    margin-top: 10px;
+}
+
+.custom-duration .text-input {
+    margin-bottom: 0;
+}
+
+.prefs-list {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.pref-item {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    color: #cbd5e1;
+    margin-bottom: 0 !important;
+    cursor: pointer;
+}
+
+.pref-item input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
 
 /* ========================================
    ACTION BUTTONS

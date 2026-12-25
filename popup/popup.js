@@ -23,6 +23,10 @@ const timerCaption = document.getElementById("timer-caption");
 
 const timerSelection = document.getElementById("timer-selection");
 const durationSelect = document.getElementById("duration");
+const customDurationGroup = document.getElementById("custom-duration-group");
+const customDurationInput = document.getElementById("custom-duration-input");
+const prefNotificationsInput = document.getElementById("pref-notifications");
+const prefBreakReminderInput = document.getElementById("pref-break-reminder");
 
 const authSection = document.getElementById("auth-section");
 const authPrompt = document.getElementById("auth-prompt");
@@ -259,6 +263,12 @@ async function refreshState() {
 
     masterKeyConfigured = Boolean(response.masterKeyConfigured);
     currentDetectedProblem = response.currentProblem || null;
+
+    if (response.preferences) {
+        prefNotificationsInput.checked = Boolean(response.preferences.notificationsEnabled);
+        prefBreakReminderInput.checked = Boolean(response.preferences.breakReminderEnabled);
+    }
+
     updatePopup(response.session);
 }
 
@@ -303,11 +313,46 @@ setupForm.addEventListener("submit", async (event) => {
     await refreshState();
 });
 
+durationSelect.addEventListener("change", () => {
+    const isCustom = durationSelect.value === "custom";
+    customDurationGroup.classList.toggle("hidden", !isCustom);
+    if (isCustom) {
+        customDurationInput.focus();
+    }
+});
+
+async function saveNotificationPreferences() {
+    const response = await sendMessage({
+        action: "SAVE_PREFERENCES",
+        preferences: {
+            notificationsEnabled: prefNotificationsInput.checked,
+            breakReminderEnabled: prefBreakReminderInput.checked
+        }
+    });
+    if (!response.success) {
+        showFeedback(response.error || "Could not save preferences.");
+    }
+}
+
+prefNotificationsInput.addEventListener("change", saveNotificationPreferences);
+prefBreakReminderInput.addEventListener("change", saveNotificationPreferences);
+
 startButton.addEventListener("click", async () => {
     showFeedback("");
-    startButton.disabled = true;
 
-    const duration = Number(durationSelect.value);
+    let duration;
+    if (durationSelect.value === "custom") {
+        duration = Number(customDurationInput.value);
+        if (!Number.isFinite(duration) || duration < 1 || duration > 1440) {
+            showFeedback("Custom duration must be between 1 and 1440 minutes (24 hours).");
+            customDurationInput.focus();
+            return;
+        }
+    } else {
+        duration = Number(durationSelect.value);
+    }
+
+    startButton.disabled = true;
     const response = await sendMessage({
         action: "START_FOCUS",
         duration: duration

@@ -3,7 +3,10 @@
 // ==========================================
 
 const FOCUS_ALARM_NAME = "focus-session-expiry";
-const ALLOWED_DURATIONS_MINUTES = new Set([25, 45, 60, 90]);
+const BREAK_REMINDER_ALARM_NAME = "focus-break-reminder";
+const BREAK_REMINDER_DELAY_MS = 5 * 60 * 1000;
+const MIN_DURATION_MINUTES = 1;
+const MAX_DURATION_MINUTES = 1440;
 const FLOATING_TIMER_SCRIPTS = [
     "scripts/platforms.js",
     "content/floating-timer.js"
@@ -62,8 +65,60 @@ function runSerialized(task) {
 
 function isValidDurationMinutes(duration) {
     return typeof duration === "number" &&
-        Number.isInteger(duration) &&
-        ALLOWED_DURATIONS_MINUTES.has(duration);
+        Number.isFinite(duration) &&
+        duration >= MIN_DURATION_MINUTES &&
+        duration <= MAX_DURATION_MINUTES;
+}
+
+async function safelyCreateNotification(id, options) {
+    if (
+        !chrome.notifications ||
+        typeof chrome.notifications.create !== "function"
+    ) {
+        return;
+    }
+    try {
+        await chrome.notifications.create(id, {
+            type: "basic",
+            iconUrl: "assets/icons/icon128.png",
+            ...options
+        });
+    } catch {
+        // Notifications may be disabled by OS/browser policy; ignore gracefully.
+    }
+}
+
+async function handleSessionCompletedFeedback(session) {
+    if (!session) {
+        return;
+    }
+    let prefs;
+    try {
+        prefs = await getPreferences();
+    } catch {
+        prefs = DEFAULT_PREFERENCES;
+    }
+
+    const platformName = globalThis.CodingFocusPlatforms.getPlatformDisplayName(session.platform);
+    const durationMin = Math.max(1, Math.round((session.durationMs || 0) / 60000));
+
+    if (prefs.notificationsEnabled) {
+        await safelyCreateNotification(`cf-complete-${session.sessionId || Date.now()}`, {
+            title: "Focus session complete!",
+            message: `Finished ${durationMin} min on ${platformName}: ${session.problemSlug}. Great work!`
+        });
+    }
+
+    if (prefs.breakReminderEnabled) {
+        try {
+            await chrome.alarms.clear(BREAK_REMINDER_ALARM_NAME);
+            await chrome.alarms.create(BREAK_REMINDER_ALARM_NAME, {
+                when: Date.now() + BREAK_REMINDER_DELAY_MS
+            });
+        } catch {
+            // Best-effort optional break reminder
+        }
+    }
 }
 
 /**
@@ -227,9 +282,9 @@ async function rebindSessionToTab(session, tab) {
     return rebound;
 }
 
-async function notifySessionTab(session, publicSession) {
+async function notifySessionTab(session, publicSession, action = "SESSION_UPDATED") {
     const message = {
-        action: "SESSION_UPDATED",
+        action: action,
         session: publicSession
     };
 
@@ -267,7 +322,9 @@ async function notifySessionTab(session, publicSession) {
 async function startFocusSession(duration) {
     return runSerialized(async () => {
         if (!isValidDurationMinutes(duration)) {
-            throw new Error("Please select a valid focus duration (25, 45, 60, or 90 minutes).");
+            throw new Error(
+                `Please enter a valid duration between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} minutes.`
+            );
         }
 
         const keyConfigured = await hasMasterKey();
@@ -303,7 +360,7 @@ async function startFocusSession(duration) {
         const originalWindowState = currentWindow.state || "normal";
 
         const now = Date.now();
-        const durationMs = duration * 60 * 1000;
+        const durationMs = Math.round(duration * 60 * 1000);
         const expiresAt = now + durationMs;
 
         const session = {
@@ -330,6 +387,9 @@ async function startFocusSession(duration) {
         try {
             // Save authoritative session BEFORE enabling dependent features
             await saveSession(session);
+
+            // Clear any leftover break reminder when starting fresh focus
+            await chrome.alarms.clear(BREAK_REMINDER_ALARM_NAME);
 
             // Create expiry alarm (replace any stale alarm with the same name)
             await chrome.alarms.clear(FOCUS_ALARM_NAME);
@@ -535,7 +595,12 @@ async function stopFocusSessionInternal(existingSession, options = {}) {
         lastFinalizedSessionId = session.sessionId;
     }
 
-    await notifySessionTab(session, null);
+    if (session && outcome === "completed") {
+        await handleSessionCompletedFeedback(session);
+        await notifySessionTab(session, toPublicSession(session), "SESSION_COMPLETED");
+    } else {
+        await notifySessionTab(session, null);
+    }
 
     if (cleanupErrors.length > 0) {
         throw cleanupErrors[0];
@@ -553,7 +618,27 @@ async function stopFocusSession() {
 // ------------------------------------------
 
 async function handleSessionAlarm(alarm) {
-    if (!alarm || alarm.name !== FOCUS_ALARM_NAME) {
+    if (!alarm) {
+        return;
+    }
+
+    if (alarm.name === BREAK_REMINDER_ALARM_NAME) {
+        let prefs;
+        try {
+            prefs = await getPreferences();
+        } catch {
+            prefs = DEFAULT_PREFERENCES;
+        }
+        if (prefs.breakReminderEnabled) {
+            await safelyCreateNotification(`cf-break-${Date.now()}`, {
+                title: "Break is over",
+                message: "Ready to jump into your next coding problem?"
+            });
+        }
+        return;
+    }
+
+    if (alarm.name !== FOCUS_ALARM_NAME) {
         return;
     }
 

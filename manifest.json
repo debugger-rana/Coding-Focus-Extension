@@ -3,13 +3,19 @@
   "name": "Coding Focus",
   "version": "1.0.0",
   "description": "A focused coding environment that locks the active LeetCode, GeeksforGeeks, or HackerRank problem with a floating timer and master-key controls.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
   "permissions": [
     "storage",
     "tabs",
     "webNavigation",
     "declarativeNetRequest",
     "alarms",
-    "scripting"
+    "scripting",
+    "notifications"
   ],
   "host_permissions": [
     "https://leetcode.com/*",
@@ -25,7 +31,12 @@
   },
   "action": {
     "default_title": "Coding Focus",
-    "default_popup": "popup/popup.html"
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
   },
   "content_scripts": [
     {

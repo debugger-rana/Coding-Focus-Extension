@@ -28,10 +28,11 @@ Create a passcode once; pausing, resuming, or stopping early always asks for it.
 ## What It Does (In Plain English)
 
 - **Spots your problem automatically:** Open any problem on **LeetCode**, **GeeksforGeeks Practice**, or **HackerRank**, click the **CF** icon in Chrome, and it detects the platform and problem automatically.
-- **Pick a focus block:** Choose **25, 45, 60, or 90 minutes**.
+- **Pick a focus block:** Choose **25, 45, 60, or 90 minutes**, or enter any **custom duration from 1 to 1440 minutes (24 hours)**, including decimals like `1.5`.
+- **Completion notification & optional break reminder:** Get a friendly notification when time runs out, and optionally turn on a **5-minute break reminder**.
 - **Keeps you on that problem:** Blocks normal navigation to other websites (showing a friendly **"Stay Focused"** page with a button back to your problem) and automatically pulls you back if you click another problem or use Back/Forward mid-session. Legitimate tabs on the same problem (like **Description**, **Submissions**, and **Leaderboard**) keep working.
 - **Switches to fullscreen:** Helps clear away tab clutter so your eyes stay on the problem.
-- **Tiny movable countdown:** A small clock (`24:38`) sits on the page. Drag it to any corner—it stays visible even if you resize your window.
+- **Tiny movable countdown:** A small clock (`24:38`) sits on the page. Drag it to any corner—it stays visible even if you resize your window. Click it (without dragging) to toggle between compact and expanded views, and watch it flash green when your session completes.
 - **Stops impulse quitting:** Want to pause, resume, or stop early? You have to enter your **Master Key** first.
 - **Ends itself automatically:** When time runs out, the locks turn off, the timer disappears, and your browser window returns to normal—no passcode needed.
 - **Won't trap you if you close the tab:** If you close the last tab (or window) showing your coding problem, Coding Focus **automatically pauses**, saves your remaining time, and turns off website blocking until you come back and enter your Master Key to resume. If you still have the same problem open in another tab, it quietly switches over to that tab.
@@ -75,7 +76,8 @@ Here is why Chrome asks for each permission:
 | `declarativeNetRequest` | Tells Chrome to send other websites to Coding Focus's friendly **"Stay Focused"** page during an active session. |
 | `webNavigation` | Spots internal page switches inside LeetCode (like clicking another problem or pressing Back/Forward) and guides you back to your locked problem. |
 | `alarms` | Sets a reliable wake-up alarm so the session ends on time even when Chrome puts background code to sleep. |
-| `scripting` | Places the floating timer on an already-open LeetCode tab right away without forcing a page reload. |
+| `scripting` | Places the floating timer on an already-open problem tab right away without forcing a page reload. |
+| `notifications` | Sends an optional notification when your focus session completes (and if enabled, a 5-minute break reminder). |
 | `leetcode.com`, `geeksforgeeks.org`, `hackerrank.com` | Only accesses those three coding platforms (including `www.` and legacy `practice.geeksforgeeks.org`)—no other websites. |
 
 ---
@@ -88,7 +90,7 @@ Here is why Chrome asks for each permission:
 - **A focus barrier, not bank-level security:** Because everything runs locally on your own PC, someone with access to your browser settings can still disable or uninstall the extension.
 - **No password recovery server:** If you forget your Master Key, wait for the timer to expire automatically or reinstall the extension.
 - **Supported platforms (V2 Stage 3):** Supports **LeetCode** (`/problems/<slug>/`), **GeeksforGeeks Practice** (`/problems/<slug>/<version>`), and **HackerRank** (`/challenges/<slug>/`). Regular GeeksforGeeks tutorial articles are intentionally excluded so they don't trigger a coding session.
-- **No Chrome Web Store icons yet:** Before publishing to the Store, add `16px`, `48px`, and `128px` PNG icons in `assets/icons/` and link them in `manifest.json`.
+- **Ready-to-use icons included:** `16px`, `48px`, and `128px` PNG icons are now in `assets/icons/` and wired into `manifest.json`.
 
 ---
 
@@ -98,6 +100,7 @@ Here is why Chrome asks for each permission:
 coding-focus-extension/
 ├── manifest.json                 # Extension blueprint & minimal permissions
 ├── assets/
+│   ├── icons/                    # CF extension icons (16, 48, 128px PNG)
 │   └── screenshots/              # README visual previews
 ├── blocked/
 │   ├── blocked.html              # Friendly "Stay Focused" page shown for blocked sites

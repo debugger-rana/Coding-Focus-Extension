@@ -164,12 +164,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return false;
         }
 
-        getTimerPosition()
-            .then((position) => {
+        Promise.all([getTimerPosition(), getPreferences()])
+            .then(([position, prefs]) => {
                 sendResponse({
                     success: true,
-                    position: sanitizeTimerPosition(position)
+                    position: sanitizeTimerPosition(position),
+                    timerExpanded: Boolean(prefs && prefs.timerExpanded)
                 });
+            })
+            .catch((error) => {
+                sendResponse({ success: false, error: error.message });
+            });
+        return true;
+    }
+
+    if (action === "SAVE_TIMER_EXPANDED") {
+        if (!isSupportedProblemSender(sender)) {
+            sendResponse({ success: false, error: "Unauthorized sender." });
+            return false;
+        }
+        if (typeof message.expanded !== "boolean") {
+            sendResponse({ success: false, error: "Invalid timer mode." });
+            return false;
+        }
+
+        savePreferences({ timerExpanded: message.expanded })
+            .then((prefs) => {
+                sendResponse({ success: true, timerExpanded: prefs.timerExpanded });
             })
             .catch((error) => {
                 sendResponse({ success: false, error: error.message });
@@ -242,14 +263,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (action === "GET_SESSION") {
-        Promise.all([getFreshSession(), hasMasterKey(), getCurrentProblem()])
-            .then(([session, masterKeyConfigured, currentProblem]) => {
+        Promise.all([getFreshSession(), hasMasterKey(), getCurrentProblem(), getPreferences()])
+            .then(([session, masterKeyConfigured, currentProblem, preferences]) => {
                 sendResponse({
                     success: true,
                     session: session,
                     masterKeyConfigured: masterKeyConfigured,
-                    currentProblem: currentProblem
+                    currentProblem: currentProblem,
+                    preferences: preferences
                 });
+            })
+            .catch((error) => {
+                sendResponse({ success: false, error: error.message });
+            });
+        return true;
+    }
+
+    if (action === "SAVE_PREFERENCES") {
+        savePreferences(message.preferences)
+            .then((preferences) => {
+                sendResponse({ success: true, preferences: preferences });
             })
             .catch((error) => {
                 sendResponse({ success: false, error: error.message });
