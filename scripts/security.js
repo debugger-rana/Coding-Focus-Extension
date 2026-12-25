@@ -290,6 +290,58 @@ async function verifyMasterKey(passphrase) {
     }
 }
 
+/**
+ * Rotate the master key safely:
+ * - Only allowed when no active or paused focus session exists.
+ * - Requires verifying the current master key first.
+ * - Always generates a fresh random salt and PBKDF2-SHA256 verifier.
+ * - Never stores or logs either passphrase.
+ */
+async function changeMasterKey(currentPassphrase, newPassphrase) {
+    const existingSession = await getSession();
+    if (existingSession && existingSession.active === true) {
+        throw new Error("Stop your current focus session before changing the master key.");
+    }
+
+    const configured = await hasMasterKey();
+    if (!configured) {
+        throw new Error("No master key is configured yet.");
+    }
+
+    const validationError = validateMasterKeyPassphrase(newPassphrase);
+    if (validationError) {
+        throw new Error(validationError);
+    }
+
+    const isCurrentValid = await verifyMasterKey(currentPassphrase);
+    if (!isCurrentValid) {
+        throw new Error("Current master key is incorrect.");
+    }
+
+    if (currentPassphrase === newPassphrase) {
+        throw new Error("New master key must be different from the current key.");
+    }
+
+    const saltBytes = crypto.getRandomValues(new Uint8Array(MASTER_KEY_SALT_BYTES));
+    const verifierBytes = await deriveVerifier(
+        newPassphrase,
+        saltBytes,
+        MASTER_KEY_ITERATIONS
+    );
+
+    const record = {
+        algorithm: MASTER_KEY_ALGORITHM,
+        version: MASTER_KEY_VERSION,
+        iterations: MASTER_KEY_ITERATIONS,
+        salt: bytesToBase64(saltBytes),
+        verifier: bytesToBase64(verifierBytes),
+        createdAt: Date.now()
+    };
+
+    await saveMasterKeyRecord(record);
+    return true;
+}
+
 // ------------------------------------------
 // 4. MESSAGE SENDER & INPUT VALIDATION
 // ------------------------------------------

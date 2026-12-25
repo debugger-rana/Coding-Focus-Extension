@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Coding Focus",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "A focused coding environment that locks the active LeetCode, GeeksforGeeks, or HackerRank problem with a floating timer and master-key controls.",
   "icons": {
     "16": "assets/icons/icon16.png",

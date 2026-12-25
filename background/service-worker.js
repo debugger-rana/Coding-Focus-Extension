@@ -118,7 +118,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (action === "GET_PUBLIC_SESSION") {
         if (
-            !isLeetCodeProblemSender(sender) &&
+            !isSupportedProblemSender(sender) &&
             !isTrustedExtensionSender(sender) &&
             !isExtensionPageSender(sender)
         ) {
@@ -160,7 +160,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (action === "GET_TIMER_POSITION") {
-        if (!isLeetCodeProblemSender(sender) && !isTrustedExtensionSender(sender)) {
+        if (!isSupportedProblemSender(sender) && !isTrustedExtensionSender(sender)) {
             sendResponse({ success: false, error: "Unauthorized sender." });
             return false;
         }
@@ -200,7 +200,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (action === "SAVE_TIMER_POSITION") {
-        if (!isLeetCodeProblemSender(sender)) {
+        if (!isSupportedProblemSender(sender)) {
             sendResponse({ success: false, error: "Unauthorized sender." });
             return false;
         }
@@ -245,6 +245,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         setupMasterKey(message.passphrase)
             .then(() => {
                 sendResponse({ success: true, configured: true });
+            })
+            .catch((error) => {
+                sendResponse({ success: false, error: error.message });
+            });
+        return true;
+    }
+
+    if (action === "CHANGE_MASTER_KEY") {
+        changeMasterKey(message.currentPassphrase, message.newPassphrase)
+            .then(() => {
+                sendResponse({ success: true });
             })
             .catch((error) => {
                 sendResponse({ success: false, error: error.message });

@@ -16,6 +16,13 @@ const recentList = document.getElementById("recent-list");
 const clearStatsBtn = document.getElementById("clear-stats-btn");
 const clearStatsConfirmBtn = document.getElementById("clear-stats-confirm-btn");
 const clearStatsCancelBtn = document.getElementById("clear-stats-cancel-btn");
+const toggleChangeKeyBtn = document.getElementById("toggle-change-key-btn");
+const changeKeyForm = document.getElementById("change-key-form");
+const currentKeyInput = document.getElementById("current-key-input");
+const newKeyInput = document.getElementById("new-key-input");
+const newKeyConfirmInput = document.getElementById("new-key-confirm-input");
+const changeKeySubmitBtn = document.getElementById("change-key-submit-btn");
+const changeKeyCancelBtn = document.getElementById("change-key-cancel-btn");
 
 const setupSection = document.getElementById("setup-section");
 const setupForm = document.getElementById("setup-form");
@@ -450,6 +457,14 @@ function formatFocusDuration(ms) {
     return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
 }
 
+function resetChangeKeyForm() {
+    currentKeyInput.value = "";
+    newKeyInput.value = "";
+    newKeyConfirmInput.value = "";
+    changeKeyForm.classList.add("hidden");
+    toggleChangeKeyBtn.classList.toggle("hidden", !masterKeyConfigured);
+}
+
 function resetClearStatsConfirm() {
     clearStatsBtn.classList.remove("hidden");
     clearStatsConfirmBtn.classList.add("hidden");
@@ -521,6 +536,7 @@ async function loadAnalytics() {
 statsToggleBtn.addEventListener("click", async () => {
     showFeedback("");
     resetClearStatsConfirm();
+    resetChangeKeyForm();
     showingStats = !showingStats;
     if (showingStats) {
         updatePopup(null);
@@ -528,6 +544,58 @@ statsToggleBtn.addEventListener("click", async () => {
     } else {
         await refreshState();
     }
+});
+
+toggleChangeKeyBtn.addEventListener("click", () => {
+    showFeedback("");
+    toggleChangeKeyBtn.classList.add("hidden");
+    changeKeyForm.classList.remove("hidden");
+    currentKeyInput.focus();
+});
+
+changeKeyCancelBtn.addEventListener("click", () => {
+    showFeedback("");
+    resetChangeKeyForm();
+});
+
+changeKeyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showFeedback("");
+
+    const currentPassphrase = currentKeyInput.value;
+    const newPassphrase = newKeyInput.value;
+    const confirmNewPassphrase = newKeyConfirmInput.value;
+
+    // Clear all password fields immediately regardless of outcome
+    currentKeyInput.value = "";
+    newKeyInput.value = "";
+    newKeyConfirmInput.value = "";
+
+    if (newPassphrase.length < 12) {
+        showFeedback("New master key must be at least 12 characters long.");
+        return;
+    }
+
+    if (newPassphrase !== confirmNewPassphrase) {
+        showFeedback("New master keys do not match. Please try again.");
+        return;
+    }
+
+    changeKeySubmitBtn.disabled = true;
+    const response = await sendMessage({
+        action: "CHANGE_MASTER_KEY",
+        currentPassphrase,
+        newPassphrase
+    });
+    changeKeySubmitBtn.disabled = false;
+
+    if (!response.success) {
+        showFeedback(response.error || "Could not update master key.");
+        return;
+    }
+
+    resetChangeKeyForm();
+    showFeedback("Master key updated successfully.", "success");
 });
 
 clearStatsBtn.addEventListener("click", () => {

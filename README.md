@@ -34,7 +34,7 @@ Create a passcode once; pausing, resuming, or stopping early always asks for it.
 - **Keeps you on that problem:** Blocks normal navigation to other websites (showing a friendly **"Stay Focused"** page with a button back to your problem) and automatically pulls you back if you click another problem or use Back/Forward mid-session. Legitimate tabs on the same problem (like **Description**, **Submissions**, and **Leaderboard**) keep working.
 - **Switches to fullscreen:** Helps clear away tab clutter so your eyes stay on the problem.
 - **Tiny movable countdown:** A small clock (`24:38`) sits on the page. Drag it to any corner—it stays visible even if you resize your window. Click it (without dragging) to toggle between compact and expanded views, and watch it flash green when your session completes.
-- **Stops impulse quitting:** Want to pause, resume, or stop early? You have to enter your **Master Key** first.
+- **Stops impulse quitting:** Want to pause, resume, or stop early? You have to enter your **Master Key** first. When no session is running, you can update your key anytime from **Stats → Change Master Key**.
 - **Ends itself automatically:** When time runs out, the locks turn off, the timer disappears, and your browser window returns to normal—no passcode needed.
 - **Won't trap you if you close the tab:** If you close the last tab (or window) showing your coding problem, Coding Focus **automatically pauses**, saves your remaining time, and turns off website blocking until you come back and enter your Master Key to resume. If you still have the same problem open in another tab, it quietly switches over to that tab.
 
@@ -185,8 +185,8 @@ flowchart LR
 5. **Q: How did you test it?**
    > I ran `node --check` syntax checks on every JS file, validated `manifest.json`, benchmarked PBKDF2-SHA256 at 600k iterations (`152 ms`), and built an in-repo `node --test` suite (`tests/extension.test.js`, zero dependencies) using mocked `chrome.*` APIs and real `crypto.subtle`—covering DNR regex edge cases, SPA locking and redirect loop guards, tab/window closure rebinding and auto-pause, V1 schema migration, recovery, master-key secrecy, and static security checks—plus a manual Chrome checklist for live UI behavior.
 
-6. **Q: What would you build next for V2?**
-   > Chrome Web Store icons (`16/48/128px`), an authenticated "Change Master Key" flow (when idle), optional support for more platforms with opt-in host permissions, completion notifications, and cleaning up the unused `lock/` placeholder files.
+6. **Q: What changed from V1 to V2?**
+   > V2 added **layered SPA route locking** (`webNavigation` + DNR redirect to a friendly `blocked.html` page + redirect loop guard), **tab/window closure recovery** (rebind to another matching tab or auto-pause safely), a **shared zero-duplication platform adapter** (`scripts/platforms.js` for LeetCode, GeeksforGeeks, and HackerRank), **custom durations (1–1440 min)**, **compact/expanded floating timer + completion notifications**, **lightweight local analytics** (capped at 200 sessions, paused time excluded, DST-safe streaks), **Change Master Key** rotation (only when idle), **smooth PNG icons**, and an in-repo **`node:test`** regression suite (14 tests).
 
 ---
 

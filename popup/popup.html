@@ -77,6 +77,51 @@
                 <button id="clear-stats-cancel-btn" type="button" class="secondary-button hidden">Cancel</button>
             </div>
             <p class="stats-privacy-note">Stored locally only. Paused time is never counted.</p>
+
+            <div class="change-key-divider"></div>
+
+            <button id="toggle-change-key-btn" type="button" class="secondary-button change-key-toggle">
+                Change Master Key
+            </button>
+
+            <form id="change-key-form" class="change-key-form hidden" autocomplete="off">
+                <p id="change-key-hint" class="card-description">
+                    Available only when no focus session is active.
+                </p>
+                <label class="field-label" for="current-key-input">Current master key</label>
+                <input
+                    id="current-key-input"
+                    type="password"
+                    class="text-input"
+                    placeholder="Enter current key"
+                    autocomplete="current-password"
+                    required
+                >
+                <label class="field-label" for="new-key-input">New master key (12+ chars)</label>
+                <input
+                    id="new-key-input"
+                    type="password"
+                    class="text-input"
+                    placeholder="At least 12 characters"
+                    minlength="12"
+                    autocomplete="new-password"
+                    required
+                >
+                <label class="field-label" for="new-key-confirm-input">Confirm new master key</label>
+                <input
+                    id="new-key-confirm-input"
+                    type="password"
+                    class="text-input"
+                    placeholder="Re-enter new key"
+                    minlength="12"
+                    autocomplete="new-password"
+                    required
+                >
+                <div class="auth-actions">
+                    <button id="change-key-submit-btn" type="submit" class="start-button">Update Key</button>
+                    <button id="change-key-cancel-btn" type="button" class="secondary-button">Cancel</button>
+                </div>
+            </form>
         </section>
 
         <!-- First-Time Master Key Setup -->

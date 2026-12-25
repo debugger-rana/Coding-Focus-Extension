@@ -827,6 +827,53 @@ test("Stage 5 analytics excludes paused time, caps late wake-up, deduplicates, a
     assert.equal(env.storageData.analyticsHistory, undefined);
 });
 
+test("Stage 6 changeMasterKey enforces idle session, rotates salt, and blocks untrusted senders", async () => {
+    const env = createMockEnv();
+    await flush();
+
+    const m = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+    assert.equal(m.version, "2.0.0");
+
+    const oldKey = "Initial-Master-Key-2026!";
+    const newKey = "Updated-Master-Key-2027!";
+    await env.sendMsg({ action: "SETUP_MASTER_KEY", passphrase: oldKey }, env.trustedSender);
+    const oldSalt = env.storageData.masterKey.salt;
+    const oldVerifier = env.storageData.masterKey.verifier;
+
+    // Content script & blocked.html strictly rejected
+    assert.equal((await env.sendMsg({ action: "CHANGE_MASTER_KEY", currentPassphrase: oldKey, newPassphrase: newKey }, env.leetcodeSender)).success, false);
+    assert.equal((await env.sendMsg({ action: "CHANGE_MASTER_KEY", currentPassphrase: oldKey, newPassphrase: newKey }, env.blockedPageSender)).success, false);
+
+    // Rejected during active session
+    await env.sendMsg({ action: "START_FOCUS", duration: 25 }, env.trustedSender);
+    assert.equal((await env.sendMsg({ action: "CHANGE_MASTER_KEY", currentPassphrase: oldKey, newPassphrase: newKey }, env.trustedSender)).success, false);
+
+    // Rejected during paused session
+    await env.sendMsg({ action: "PAUSE_FOCUS", passphrase: oldKey }, env.trustedSender);
+    assert.equal((await env.sendMsg({ action: "CHANGE_MASTER_KEY", currentPassphrase: oldKey, newPassphrase: newKey }, env.trustedSender)).success, false);
+
+    // Stop session cleanly -> now idle
+    await env.sendMsg({ action: "STOP_FOCUS", passphrase: oldKey }, env.trustedSender);
+
+    // Reject wrong current key, short new key, and same key
+    assert.equal((await env.sendMsg({ action: "CHANGE_MASTER_KEY", currentPassphrase: "wrong-old-key", newPassphrase: newKey }, env.trustedSender)).success, false);
+    assert.equal((await env.sendMsg({ action: "CHANGE_MASTER_KEY", currentPassphrase: oldKey, newPassphrase: "short" }, env.trustedSender)).success, false);
+    assert.equal((await env.sendMsg({ action: "CHANGE_MASTER_KEY", currentPassphrase: oldKey, newPassphrase: oldKey }, env.trustedSender)).success, false);
+
+    // Succeeds when idle with valid current + new keys, rotates salt & verifier, never stores plaintext
+    const changeRes = await env.sendMsg({ action: "CHANGE_MASTER_KEY", currentPassphrase: oldKey, newPassphrase: newKey }, env.trustedSender);
+    assert.equal(changeRes.success, true);
+    assert.notEqual(env.storageData.masterKey.salt, oldSalt);
+    assert.notEqual(env.storageData.masterKey.verifier, oldVerifier);
+    assert.ok(!JSON.stringify(env.storageData).includes(oldKey));
+    assert.ok(!JSON.stringify(env.storageData).includes(newKey));
+
+    // Old key fails, new key works on protected action
+    await env.sendMsg({ action: "START_FOCUS", duration: 25 }, env.trustedSender);
+    assert.equal((await env.sendMsg({ action: "STOP_FOCUS", passphrase: oldKey }, env.trustedSender)).success, false);
+    assert.equal((await env.sendMsg({ action: "STOP_FOCUS", passphrase: newKey }, env.trustedSender)).success, true);
+});
+
 test("Static security check across all extension JS files", () => {
     const files = [
         "background/service-worker.js",

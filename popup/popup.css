@@ -589,6 +589,21 @@ button:disabled {
     margin-top: 8px;
 }
 
+.change-key-divider {
+    height: 1px;
+    background-color: #334155;
+    margin: 14px 0 12px;
+}
+
+.change-key-toggle {
+    font-size: 12px;
+    padding: 9px;
+}
+
+.change-key-form {
+    margin-top: 10px;
+}
+
 
 /* ========================================
    FOOTER
